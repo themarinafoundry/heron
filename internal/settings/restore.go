@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/vaibhavmano/heron/recipes"
+	"github.com/themarinafoundry/heron/recipes"
 	"io/fs"
 	"os"
 	"path/filepath"

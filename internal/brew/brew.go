@@ -3,7 +3,7 @@ package brew
 import (
 	"context"
 	"fmt"
-	"github.com/vaibhavmano/heron/internal/manifest"
+	"github.com/themarinafoundry/heron/internal/manifest"
 	"os"
 	"os/exec"
 	"strconv"

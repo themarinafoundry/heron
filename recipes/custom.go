@@ -2,7 +2,7 @@ package recipes
 
 import (
 	"fmt"
-	"github.com/vaibhavmano/heron/internal/policy"
+	"github.com/themarinafoundry/heron/internal/policy"
 	"os"
 	"path/filepath"
 	"regexp"

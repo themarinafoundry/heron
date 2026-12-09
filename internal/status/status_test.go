@@ -1,10 +1,10 @@
 package status
 
 import (
-	"github.com/vaibhavmano/heron/internal/brew"
-	"github.com/vaibhavmano/heron/internal/manifest"
-	"github.com/vaibhavmano/heron/internal/scan"
-	"github.com/vaibhavmano/heron/internal/testhelper"
+	"github.com/themarinafoundry/heron/internal/brew"
+	"github.com/themarinafoundry/heron/internal/manifest"
+	"github.com/themarinafoundry/heron/internal/scan"
+	"github.com/themarinafoundry/heron/internal/testhelper"
 	"testing"
 )
 

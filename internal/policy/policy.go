@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
-	policydata "github.com/vaibhavmano/heron/policy"
+	policydata "github.com/themarinafoundry/heron/policy"
 )
 
 type rule struct {

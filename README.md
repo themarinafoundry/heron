@@ -37,7 +37,7 @@ It syncs **apps and their preferences only**. Keys, tokens, passwords, accounts 
 You need [Go](https://go.dev/dl/) 1.21 or newer. Go downloads the exact toolchain listed in `go.mod` automatically.
 
 ```sh
-git clone https://github.com/vaibhavmano/heron.git
+git clone https://github.com/themarinafoundry/heron.git
 cd heron
 make install                    # installs ~/.local/bin/heron, no sudo
 make install PREFIX=/usr/local  # or install system-wide
@@ -47,7 +47,7 @@ heron --version
 Or with `go install`:
 
 ```sh
-go install github.com/vaibhavmano/heron/cmd/heron@latest
+go install github.com/themarinafoundry/heron/cmd/heron@latest
 ```
 
 `make` builds `./bin/heron`, `make test` runs vet and the tests, and `make uninstall` removes the binary (run `heron sync schedule --off` first if you turned on the background check). To update, `git pull` and `make install` again.

@@ -1,4 +1,4 @@
-module github.com/vaibhavmano/heron
+module github.com/themarinafoundry/heron
 
 go 1.27.4
 

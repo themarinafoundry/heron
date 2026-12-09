@@ -2,7 +2,7 @@ package brew
 
 import (
 	"encoding/json"
-	"github.com/vaibhavmano/heron/internal/manifest"
+	"github.com/themarinafoundry/heron/internal/manifest"
 	"strings"
 )
 

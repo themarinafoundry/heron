@@ -2,8 +2,8 @@ package tui
 
 import (
 	"fmt"
-	"github.com/vaibhavmano/heron/internal/settings"
-	"github.com/vaibhavmano/heron/recipes"
+	"github.com/themarinafoundry/heron/internal/settings"
+	"github.com/themarinafoundry/heron/recipes"
 	"os"
 	"path/filepath"
 	"strings"

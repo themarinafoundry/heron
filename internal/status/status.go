@@ -2,9 +2,9 @@ package status
 
 import (
 	"fmt"
-	"github.com/vaibhavmano/heron/internal/brew"
-	"github.com/vaibhavmano/heron/internal/manifest"
-	"github.com/vaibhavmano/heron/internal/scan"
+	"github.com/themarinafoundry/heron/internal/brew"
+	"github.com/themarinafoundry/heron/internal/manifest"
+	"github.com/themarinafoundry/heron/internal/scan"
 	"path/filepath"
 	"strings"
 )

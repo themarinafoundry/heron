@@ -2,9 +2,9 @@ package tui
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/vaibhavmano/heron/internal/manifest"
-	"github.com/vaibhavmano/heron/internal/scan"
-	"github.com/vaibhavmano/heron/internal/status"
+	"github.com/themarinafoundry/heron/internal/manifest"
+	"github.com/themarinafoundry/heron/internal/scan"
+	"github.com/themarinafoundry/heron/internal/status"
 	"os"
 	"path/filepath"
 	"strings"

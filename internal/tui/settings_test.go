@@ -3,9 +3,9 @@ package tui
 import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/vaibhavmano/heron/internal/policy"
-	"github.com/vaibhavmano/heron/internal/settings"
-	"github.com/vaibhavmano/heron/recipes"
+	"github.com/themarinafoundry/heron/internal/policy"
+	"github.com/themarinafoundry/heron/internal/settings"
+	"github.com/themarinafoundry/heron/recipes"
 	"os"
 	"path/filepath"
 	"strings"

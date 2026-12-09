@@ -1,7 +1,7 @@
 package brew
 
 import (
-	"github.com/vaibhavmano/heron/internal/manifest"
+	"github.com/themarinafoundry/heron/internal/manifest"
 	"testing"
 )
 

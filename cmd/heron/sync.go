@@ -3,8 +3,8 @@ package main
 import (
 	"fmt"
 	"github.com/spf13/cobra"
-	"github.com/vaibhavmano/heron/internal/config"
-	syncengine "github.com/vaibhavmano/heron/internal/sync"
+	"github.com/themarinafoundry/heron/internal/config"
+	syncengine "github.com/themarinafoundry/heron/internal/sync"
 	"time"
 )
 

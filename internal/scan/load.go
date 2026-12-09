@@ -3,7 +3,7 @@ package scan
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/vaibhavmano/heron/internal/brew"
+	"github.com/themarinafoundry/heron/internal/brew"
 	"io"
 	"net/http"
 	"os"

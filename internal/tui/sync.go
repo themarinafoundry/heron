@@ -2,7 +2,7 @@ package tui
 
 import (
 	"fmt"
-	syncengine "github.com/vaibhavmano/heron/internal/sync"
+	syncengine "github.com/themarinafoundry/heron/internal/sync"
 	"strings"
 	"time"
 

@@ -2,10 +2,10 @@ package tui
 
 import (
 	"bytes"
-	"github.com/vaibhavmano/heron/internal/brew"
-	"github.com/vaibhavmano/heron/internal/config"
-	"github.com/vaibhavmano/heron/internal/settings"
-	syncengine "github.com/vaibhavmano/heron/internal/sync"
+	"github.com/themarinafoundry/heron/internal/brew"
+	"github.com/themarinafoundry/heron/internal/config"
+	"github.com/themarinafoundry/heron/internal/settings"
+	syncengine "github.com/themarinafoundry/heron/internal/sync"
 	"os"
 	"os/exec"
 	"path/filepath"

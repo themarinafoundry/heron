@@ -3,7 +3,7 @@ package sync
 import (
 	"bytes"
 	"fmt"
-	"github.com/vaibhavmano/heron/internal/brew"
+	"github.com/themarinafoundry/heron/internal/brew"
 	"os"
 	"path/filepath"
 	"reflect"

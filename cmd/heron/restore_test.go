@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	"github.com/vaibhavmano/heron/internal/config"
+	"github.com/themarinafoundry/heron/internal/config"
 	"os"
 	"path/filepath"
 	"strings"

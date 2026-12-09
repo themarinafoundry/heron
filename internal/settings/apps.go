@@ -2,7 +2,7 @@ package settings
 
 import (
 	"fmt"
-	"github.com/vaibhavmano/heron/recipes"
+	"github.com/themarinafoundry/heron/recipes"
 	"os"
 	"path/filepath"
 	"regexp"

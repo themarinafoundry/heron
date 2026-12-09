@@ -1,7 +1,7 @@
 package settings
 
 import (
-	"github.com/vaibhavmano/heron/recipes"
+	"github.com/themarinafoundry/heron/recipes"
 	"os"
 	"path/filepath"
 	"strings"

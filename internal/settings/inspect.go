@@ -3,9 +3,9 @@ package settings
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/vaibhavmano/heron/internal/brew"
-	"github.com/vaibhavmano/heron/internal/policy"
-	"github.com/vaibhavmano/heron/recipes"
+	"github.com/themarinafoundry/heron/internal/brew"
+	"github.com/themarinafoundry/heron/internal/policy"
+	"github.com/themarinafoundry/heron/recipes"
 	"os"
 	"path/filepath"
 	"sort"
