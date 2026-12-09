@@ -156,13 +156,8 @@ func settingsCommands(root *cobra.Command, p config.Paths) {
 		reader := bufio.NewReader(cmd.InOrStdin())
 		var failures []string
 		for _, r := range all {
-			if !e.Installed(r) {
-				if len(args) == 0 {
-					fmt.Fprintf(cmd.OutOrStdout(), "%s: not installed, skipped\n", r.Cask)
-					continue
-				}
-				fmt.Fprintf(cmd.OutOrStdout(), "note: %s is not installed; restoring explicitly requested app\n", r.Cask)
-			}
+			// Only apps with a saved snapshot are candidates; check that before installation
+			// so a bare `heron restore` stays quiet about apps that were never captured.
 			dir := filepath.Join(p.Config, "settings", filepath.Base(r.Cask))
 			st, er := os.Stat(dir)
 			if os.IsNotExist(er) {
@@ -176,6 +171,13 @@ func settingsCommands(root *cobra.Command, p config.Paths) {
 			}
 			if !st.IsDir() {
 				return fmt.Errorf("%s: snapshot is not a directory", r.Cask)
+			}
+			if !e.Installed(r) {
+				if len(args) == 0 {
+					fmt.Fprintf(cmd.OutOrStdout(), "%s: not installed, skipped\n", r.Cask)
+					continue
+				}
+				fmt.Fprintf(cmd.OutOrStdout(), "note: %s is not installed; restoring explicitly requested app\n", r.Cask)
 			}
 			diffs, er := e.Diff(r)
 			if er != nil {
