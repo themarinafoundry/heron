@@ -252,3 +252,9 @@ make          # build ./bin/heron
 ```
 
 Tests never touch your real configuration or Homebrew; they use temporary folders and fake commands.
+
+By contributing, you agree that your contributions are licensed under the MIT License.
+
+## License
+
+[MIT](LICENSE) © 2026 The Marina Foundry
