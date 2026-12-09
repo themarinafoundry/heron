@@ -1,0 +1,61 @@
+schema      = 1
+name        = "PyCharm"
+cask        = "pycharm"   # pycharm-ce is deprecated in Homebrew ("discontinued"), replaced by pycharm
+bundle_id   = "com.jetbrains.pycharm"
+quit_first  = true
+status      = "experimental"   # config dir is documented; its subfolders are not
+docs        = [
+  "https://www.jetbrains.com/help/pycharm/directories-used-by-the-ide-to-store-settings-caches-plugins-and-logs.html",
+  "https://www.jetbrains.com/help/pycharm/sharing-your-ide-settings.html",
+]
+note        = "JetBrains' own Backup and Sync covers this too. Captured from the newest PyCharm<version> folder and restored into the newest one on the other Mac."
+
+# Resolves to the highest version, e.g. ~/Library/Application Support/JetBrains/PyCharm2026.3
+[versioned_dir]
+glob = "~/Library/Application Support/JetBrains/PyCharm*"
+pick = "newest"
+
+[[file]]
+path     = "{dir}/codestyles/"
+optional = true
+
+[[file]]
+path     = "{dir}/colors/"
+optional = true
+
+[[file]]
+path     = "{dir}/keymaps/"
+optional = true
+
+[[file]]
+path     = "{dir}/templates/"
+optional = true
+
+[[file]]
+path     = "{dir}/fileTemplates/"
+optional = true
+
+[[file]]
+path     = "{dir}/inspection/"
+optional = true
+
+[[file]]
+path     = "{dir}/options/"
+optional = true
+include  = [
+  "editor.xml", "editor-font.xml", "console-font.xml", "colors.scheme.xml", "laf.xml",
+  "ui.lnf.xml", "keymap.xml", "code.style.schemes.xml", "filetypes.xml", "terminal.xml",
+]
+
+# Bundled plugins the user switched off. Installed marketplace plugins are not synced yet.
+[[file]]
+path     = "{dir}/disabled_plugins.txt"
+optional = true
+
+[never]
+items = [
+  "{dir}/options/recentProjects.xml, window.state.xml, jdk.table.xml, security.xml",
+  "{dir}/options/usage.statistics.xml, updates.xml, other.xml",
+  "{dir}/plugins/   # binaries",
+  "~/Library/Caches/JetBrains/, ~/Library/Logs/JetBrains/",
+]

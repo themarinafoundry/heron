@@ -1,0 +1,787 @@
+// Package sync manages the Git-backed configuration repository.
+package sync
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/vaibhavmano/heron/internal/brew"
+	"github.com/vaibhavmano/heron/internal/config"
+	"github.com/vaibhavmano/heron/internal/policy"
+	"github.com/vaibhavmano/heron/internal/settings"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"howett.net/plist"
+)
+
+type Engine struct {
+	Paths  config.Paths
+	Runner brew.Runner
+	Out    io.Writer
+	In     io.Reader
+	Policy *policy.Policy
+}
+type state struct {
+	LastApproved string `json:"last_approved"`
+	LastNotified string `json:"last_notified,omitempty"`
+}
+
+func New(p config.Paths, r brew.Runner, out io.Writer, in io.Reader) (*Engine, error) {
+	h, e := os.UserHomeDir()
+	if e != nil {
+		return nil, e
+	}
+	pol, e := policy.New(h)
+	return &Engine{p, r, out, in, pol}, e
+}
+func (e *Engine) git(args ...string) (string, error) {
+	b, err := e.Runner.Run("git", append([]string{"-C", e.Paths.Config}, args...)...)
+	return strings.TrimSpace(string(b)), err
+}
+func (e *Engine) push(args ...string) error {
+	a := append([]string{"-C", e.Paths.Config, "push"}, args...)
+	if r, ok := e.Runner.(interface {
+		RunContext(context.Context, string, ...string) ([]byte, error)
+	}); ok {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		_, err := r.RunContext(ctx, "git", a...)
+		return err
+	}
+	_, err := e.Runner.Run("git", a...)
+	return err
+}
+func (e *Engine) readState() state {
+	b, _ := os.ReadFile(filepath.Join(e.Paths.State, "sync.json"))
+	var s state
+	_ = json.Unmarshal(b, &s)
+	return s
+}
+func (e *Engine) approved() string { return e.readState().LastApproved }
+func (e *Engine) writeState(s state) error {
+	if err := os.MkdirAll(e.Paths.State, 0700); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(s, "", "  ")
+	return os.WriteFile(filepath.Join(e.Paths.State, "sync.json"), append(b, '\n'), 0600)
+}
+func (e *Engine) save(sha string) error {
+	s := e.readState()
+	s.LastApproved = sha
+	return e.writeState(s)
+}
+func (e *Engine) head() string { s, _ := e.git("rev-parse", "HEAD"); return s }
+func (e *Engine) ready() bool {
+	_, err := e.git("rev-parse", "--git-dir")
+	if err != nil {
+		return false
+	}
+	_, err = e.git("remote", "get-url", "origin")
+	return err == nil
+}
+func (e *Engine) ignore() error {
+	path := filepath.Join(e.Paths.Config, ".gitignore")
+	b, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	for _, s := range []string{".DS_Store", "*.tmp", ".exclude-*", ".heron-*"} {
+		if !strings.Contains("\n"+string(b)+"\n", "\n"+s+"\n") {
+			if len(b) > 0 && b[len(b)-1] != '\n' {
+				b = append(b, '\n')
+			}
+			b = append(b, []byte(s+"\n")...)
+		}
+	}
+	return os.WriteFile(path, b, 0644)
+}
+func (e *Engine) Init(clone, remote, create string) error {
+	n := 0
+	for _, s := range []string{clone, remote, create} {
+		if s != "" {
+			n++
+		}
+	}
+	if n != 1 {
+		return fmt.Errorf("specify exactly one of --clone, --remote or --create")
+	}
+	if clone != "" {
+		entries, err := os.ReadDir(e.Paths.Config)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if len(entries) > 0 {
+			return fmt.Errorf("config directory is not empty")
+		}
+		if err = os.MkdirAll(filepath.Dir(e.Paths.Config), 0755); err != nil {
+			return err
+		}
+		if _, err = e.Runner.Run("git", "clone", clone, e.Paths.Config); err != nil {
+			return fmt.Errorf("clone: %w", err)
+		}
+		if err = e.ignore(); err != nil {
+			return err
+		}
+		return e.save(e.head())
+	}
+	if create != "" {
+		if _, err := e.Runner.Run("gh", "auth", "status"); err != nil {
+			return fmt.Errorf("gh authentication required: %w", err)
+		}
+	}
+	if err := os.MkdirAll(e.Paths.Config, 0755); err != nil {
+		return err
+	}
+	if _, err := e.git("rev-parse", "--git-dir"); err != nil {
+		if _, err = e.git("init", "-b", "main"); err != nil {
+			return err
+		}
+	}
+	if err := e.ignore(); err != nil {
+		return err
+	}
+	if remote != "" {
+		if _, err := e.git("remote", "get-url", "origin"); err == nil {
+			if _, err = e.git("remote", "set-url", "origin", remote); err != nil {
+				return err
+			}
+		} else if _, err = e.git("remote", "add", "origin", remote); err != nil {
+			return err
+		}
+	}
+	if err := e.commit("init"); err != nil {
+		return err
+	}
+	if create != "" {
+		b, err := e.Runner.Run("gh", "repo", "create", create, "--private", "--source", e.Paths.Config, "--remote", "origin", "--push")
+		if err != nil {
+			return fmt.Errorf("create private repo: %w", err)
+		}
+		fmt.Fprintln(e.Out, strings.TrimSpace(string(b)))
+		return e.save(e.head())
+	}
+	if err := e.push("-u", "origin", "main"); err != nil {
+		return fmt.Errorf("initial push: %w", err)
+	}
+	return e.save(e.head())
+}
+func (e *Engine) checkFile(path string, data []byte) []string {
+	var issues []string
+	check := func(key string, v any) {
+		if blocked, rule := e.Policy.Check(key, v); blocked {
+			if key == "" {
+				issues = append(issues, fmt.Sprintf("%s: %s", path, rule))
+			} else {
+				issues = append(issues, fmt.Sprintf("%s: %s: %s", path, key, rule))
+			}
+		}
+	}
+	var walk func(string, any)
+	walk = func(k string, v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if k != "" {
+				check(k, v)
+			}
+			for key, val := range x {
+				p := key
+				if k != "" {
+					p = k + "." + key
+				}
+				walk(p, val)
+			}
+		case []any:
+			check(k, v)
+			for _, val := range x {
+				walk(k, val)
+			}
+		default:
+			check(k, v)
+		}
+	}
+	if len(data) > 1024*1024 {
+		return []string{path + ": file exceeds 1 MiB"}
+	}
+	if !utf8.Valid(data) && !strings.HasSuffix(strings.ToLower(path), ".plist") {
+		return []string{path + ": binary file is not permitted"}
+	}
+	var parsed any
+	lower := strings.ToLower(path)
+	if strings.HasSuffix(lower, ".plist") {
+		if _, err := plist.Unmarshal(data, &parsed); err != nil {
+			return []string{path + ": invalid plist"}
+		}
+		walk("", parsed)
+	} else if strings.HasSuffix(lower, ".json") || strings.HasSuffix(lower, ".jsonc") {
+		v, err := settings.ParseJSONC(data)
+		if err != nil {
+			return []string{path + ": invalid JSON"}
+		}
+		walk("", v)
+	}
+	if utf8.Valid(data) {
+		check("", string(data))
+		for i, line := range strings.Split(string(data), "\n") {
+			if k, v, ok := strings.Cut(line, "="); ok {
+				check(strings.TrimSpace(k), strings.TrimSpace(v))
+			} else {
+				_ = i
+			}
+		}
+	}
+	return issues
+}
+func (e *Engine) commit(reason string) error {
+	if _, err := e.git("add", "-A"); err != nil {
+		return err
+	}
+	names, err := e.git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z")
+	if err != nil {
+		return err
+	}
+	var issues []string
+	for _, name := range strings.Split(names, "\x00") {
+		if name == "" {
+			continue
+		}
+		mode, er := e.git("ls-files", "-s", "--", name)
+		if er != nil {
+			return er
+		}
+		if strings.HasPrefix(mode, "120000 ") {
+			issues = append(issues, name+": symlink is not permitted")
+			continue
+		}
+		data, er := e.Runner.Run("git", "-C", e.Paths.Config, "show", ":"+name)
+		if er != nil {
+			return er
+		}
+		issues = append(issues, e.checkFile(name, data)...)
+	}
+	if len(issues) > 0 {
+		sort.Strings(issues)
+		return fmt.Errorf("sync blocked by policy:\n%s", strings.Join(issues, "\n"))
+	}
+	changed, err := e.git("diff", "--cached", "--name-only")
+	if err != nil {
+		return err
+	}
+	if changed == "" {
+		return nil
+	}
+	host, _ := os.Hostname()
+	host = strings.Split(host, ".")[0]
+	_, err = e.git("commit", "-m", fmt.Sprintf("heron: %s (%s)", reason, host))
+	return err
+}
+func (e *Engine) AutoSync(reason string) error {
+	if !e.ready() {
+		return nil
+	}
+	before := e.head()
+	if err := e.commit(reason); err != nil {
+		return err
+	}
+	if e.head() == before {
+		if reason != "manual sync" {
+			return nil
+		}
+		local, err := e.git("rev-list", "--count", "origin/main..HEAD")
+		if err != nil {
+			return err
+		}
+		if local == "0" {
+			return nil
+		}
+	}
+	if err := e.push(); err != nil {
+		if reason == "manual sync" {
+			return fmt.Errorf("push failed: %w", err)
+		}
+		fmt.Fprintln(e.Out, "committed locally; will push on next sync")
+		return nil
+	}
+	return e.save(e.head())
+}
+func (e *Engine) fetch() error {
+	if !e.ready() {
+		return fmt.Errorf("sync is not initialized")
+	}
+	if _, err := e.git("fetch", "origin"); err != nil {
+		return fmt.Errorf("fetch origin: %w", err)
+	}
+	return nil
+}
+func (e *Engine) base(remote string) string {
+	a := e.approved()
+	if a != "" {
+		if _, err := e.git("merge-base", "--is-ancestor", a, remote); err == nil {
+			return a
+		}
+	}
+	b, _ := e.git("merge-base", "HEAD", remote)
+	return b
+}
+
+// Check fetches incoming commits without changing the working tree or HEAD.
+func (e *Engine) Check(notify bool) (int, error) {
+	if !e.ready() {
+		return 0, nil
+	}
+	in, err := e.Incoming()
+	if err != nil {
+		if strings.HasPrefix(err.Error(), "fetch origin:") {
+			fmt.Fprintf(e.Out, "fetch origin failed: %v\n", strings.TrimPrefix(err.Error(), "fetch origin: "))
+			return 0, nil
+		}
+		return 0, err
+	}
+	remote, incoming := in.Remote, in.Count
+	if incoming == 0 {
+		fmt.Fprintln(e.Out, "up to date")
+		return 0, nil
+	}
+	fmt.Fprintf(e.Out, "%d incoming change(s); run heron sync review\n", incoming)
+	s := e.readState()
+	if notify && s.LastNotified != remote {
+		script := fmt.Sprintf("display notification \"%d incoming change(s) — run heron sync review\" with title \"heron\"", incoming)
+		if _, err := e.Runner.Run("osascript", "-e", script); err != nil {
+			return incoming, fmt.Errorf("notification: %w", err)
+		}
+		s.LastNotified = remote
+		if err := e.writeState(s); err != nil {
+			return incoming, err
+		}
+	}
+	return incoming, nil
+}
+func (e *Engine) Status() error {
+	if err := e.fetch(); err != nil {
+		return err
+	}
+	info, err := e.Summary()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(e.Out, "Local commits not pushed: %d\nIncoming commits: %d\n", info.Unpushed, info.Incoming)
+	if info.Incoming != 0 {
+		remote, err := e.git("rev-parse", "origin/main")
+		if err != nil {
+			return err
+		}
+		log, _ := e.git("log", "--oneline", e.base(remote)+".."+remote)
+		fmt.Fprintln(e.Out, log)
+	}
+	fmt.Fprintf(e.Out, "Last approved: %s\n", info.LastApproved)
+	if info.Unpushed != 0 {
+		if _, err = e.git("merge-base", "--is-ancestor", "origin/main", "HEAD"); err == nil {
+			if e.push() == nil {
+				return e.save(e.head())
+			}
+			fmt.Fprintln(e.Out, "committed locally; will push on next sync")
+		}
+	}
+	return nil
+}
+func (e *Engine) show(rev, path string) []byte {
+	b, err := e.Runner.Run("git", "-C", e.Paths.Config, "show", rev+":"+path)
+	if err != nil {
+		return nil
+	}
+	return b
+}
+func flatten(prefix string, v any, out map[string]string) {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, v := range x {
+			p := k
+			if prefix != "" {
+				p = prefix + "." + k
+			}
+			flatten(p, v, out)
+		}
+	default:
+		b, _ := json.Marshal(x)
+		out[prefix] = string(b)
+	}
+}
+
+// structured reports whether a snapshot file is JSON or plist data rather than free text or code.
+func structured(path string, b []byte) bool {
+	if len(b) == 0 {
+		return true
+	}
+	if strings.HasSuffix(strings.ToLower(path), ".plist") {
+		var v any
+		_, err := plist.Unmarshal(b, &v)
+		return err == nil
+	}
+	_, err := settings.ParseJSONC(b)
+	return err == nil
+}
+
+// script reports files an app executes, so incoming edits are high risk.
+func script(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".lua", ".sh", ".zsh", ".bash", ".fish", ".py", ".js", ".ts", ".rb", ".applescript", ".scpt":
+		return true
+	}
+	return false
+}
+
+// lineChanges lists removed then added lines, so nothing in a text or code file is hidden from review.
+func lineChanges(old, cur []byte) []string {
+	count := map[string]int{}
+	for _, l := range strings.Split(string(old), "\n") {
+		count[l]++
+	}
+	var added []string
+	for _, l := range strings.Split(string(cur), "\n") {
+		if count[l] > 0 {
+			count[l]--
+			continue
+		}
+		added = append(added, "+ "+l)
+	}
+	var removed []string
+	for _, l := range strings.Split(string(old), "\n") {
+		if count[l] > 0 {
+			count[l]--
+			removed = append(removed, "- "+l)
+		}
+	}
+	return append(removed, added...)
+}
+
+func short(s string) string {
+	if len(s) > 60 {
+		return s[:57] + "..."
+	}
+	return s
+}
+
+func settingValues(path string, b []byte) map[string]string {
+	m := map[string]string{}
+	if len(b) == 0 {
+		return m
+	}
+	var v any
+	var err error
+	if strings.HasSuffix(strings.ToLower(path), ".plist") {
+		_, err = plist.Unmarshal(b, &v)
+	} else {
+		v, err = settings.ParseJSONC(b)
+	}
+	if err == nil {
+		flatten("", v, m)
+	} else {
+		for _, line := range strings.Split(string(b), "\n") {
+			if k, v, ok := strings.Cut(line, "="); ok {
+				m[strings.TrimSpace(k)] = strings.TrimSpace(v)
+			}
+		}
+	}
+	return m
+}
+
+type Groups struct{ High, Medium, Low []string }
+type Incoming struct {
+	Remote, Base                 string
+	Count                        int
+	Log                          []string
+	Groups                       Groups
+	AppsChanged, SettingsChanged bool
+}
+type StatusInfo struct {
+	Initialized                bool
+	Remote, Branch             string
+	Unpushed, Incoming         int
+	LastApproved, LastNotified string
+}
+
+// Summary reads local Git metadata without contacting the remote.
+func (e *Engine) Summary() (StatusInfo, error) {
+	var s StatusInfo
+	s.Initialized = e.ready()
+	if !s.Initialized {
+		return s, nil
+	}
+	var err error
+	if s.Remote, err = e.git("remote", "get-url", "origin"); err != nil {
+		return s, err
+	}
+	if s.Branch, err = e.git("branch", "--show-current"); err != nil {
+		return s, err
+	}
+	state := e.readState()
+	s.LastApproved, s.LastNotified = state.LastApproved, state.LastNotified
+	remote, err := e.git("rev-parse", "origin/main")
+	if err != nil {
+		return s, nil
+	}
+	base := e.base(remote)
+	if base == "" {
+		return s, fmt.Errorf("no common ancestor with origin/main")
+	}
+	local, err := e.git("rev-list", "--count", "origin/main..HEAD")
+	if err != nil {
+		return s, err
+	}
+	incoming, err := e.git("rev-list", "--count", base+".."+remote)
+	if err != nil {
+		return s, err
+	}
+	s.Unpushed, err = strconv.Atoi(local)
+	if err != nil {
+		return s, err
+	}
+	s.Incoming, err = strconv.Atoi(incoming)
+	return s, err
+}
+
+// Incoming fetches and describes the exact remote revision to be reviewed.
+func (e *Engine) Incoming() (Incoming, error) {
+	if err := e.fetch(); err != nil {
+		return Incoming{}, err
+	}
+	remote, err := e.git("rev-parse", "origin/main")
+	if err != nil {
+		return Incoming{}, err
+	}
+	base := e.base(remote)
+	if base == "" {
+		return Incoming{}, fmt.Errorf("no common ancestor with origin/main")
+	}
+	countText, err := e.git("rev-list", "--count", base+".."+remote)
+	if err != nil {
+		return Incoming{}, err
+	}
+	count, err := strconv.Atoi(countText)
+	if err != nil {
+		return Incoming{}, err
+	}
+	in := Incoming{Remote: remote, Base: base, Count: count}
+	if count == 0 {
+		return in, nil
+	}
+	log, err := e.git("log", "--oneline", base+".."+remote)
+	if err != nil {
+		return Incoming{}, err
+	}
+	if log != "" {
+		in.Log = strings.Split(log, "\n")
+	}
+	names, err := e.git("diff", "--name-only", "-z", base, remote)
+	if err != nil {
+		return Incoming{}, err
+	}
+	var high, medium, low []string
+	apps, preferences := false, false
+	for _, path := range strings.Split(names, "\x00") {
+		if path == "" {
+			continue
+		}
+		old, newData := e.show(base, path), e.show(remote, path)
+		if path == "heron.txt" || path == "baton.txt" || path == "apps.txt" || strings.HasPrefix(path, "machines/") { // baton.txt, apps.txt: earlier names
+			apps = true
+			oldLines := map[string]bool{}
+			for _, l := range strings.Split(string(old), "\n") {
+				oldLines[strings.TrimSpace(l)] = true
+			}
+			newLines := map[string]bool{}
+			for _, l := range strings.Split(string(newData), "\n") {
+				l = strings.TrimSpace(l)
+				newLines[l] = true
+				if l == "" || oldLines[l] {
+					continue
+				}
+				f := strings.Fields(l)
+				if len(f) > 1 && (f[0] == "tap" || f[0] == "brew" || f[0] == "cask" || f[0] == "mas") {
+					label := path + ": + " + l
+					if f[0] == "tap" && !strings.HasPrefix(f[1], "homebrew/") {
+						label += " [third-party tap]"
+					}
+					high = append(high, label)
+				} else {
+					low = append(low, path+": + "+l)
+				}
+			}
+			for _, l := range strings.Split(string(old), "\n") {
+				l = strings.TrimSpace(l)
+				if l != "" && !newLines[l] {
+					low = append(low, path+": - "+l)
+				}
+			}
+			continue
+		}
+		if strings.HasPrefix(path, "settings/") && !strings.HasSuffix(path, "/exclude.txt") {
+			preferences = true
+			if !structured(path, old) || !structured(path, newData) {
+				group := &medium
+				tag := ""
+				if script(path) {
+					group, tag = &high, " [script: runs when the app starts]"
+				}
+				if len(e.checkFile(path, newData)) > 0 {
+					*group = append(*group, path+tag+": WARNING: policy-blocked content; lines not shown")
+					continue
+				}
+				*group = append(*group, path+tag+":")
+				for _, l := range lineChanges(old, newData) {
+					*group = append(*group, "    "+l)
+				}
+				continue
+			}
+			oldMap, newMap := settingValues(path, old), settingValues(path, newData)
+			keys := map[string]bool{}
+			for k := range oldMap {
+				keys[k] = true
+			}
+			for k := range newMap {
+				keys[k] = true
+			}
+			var ks []string
+			for k := range keys {
+				ks = append(ks, k)
+			}
+			sort.Strings(ks)
+			if len(ks) == 0 {
+				medium = append(medium, path+": changed")
+			}
+			for _, k := range ks {
+				a, aok := oldMap[k]
+				b, bok := newMap[k]
+				if a == b && aok == bok {
+					continue
+				}
+				kind := "~"
+				if !aok {
+					kind = "+"
+				}
+				if !bok {
+					kind = "-"
+				}
+				if blocked, _ := e.Policy.Check(k, a); blocked {
+					a = "[masked]"
+				}
+				if blocked, _ := e.Policy.Check(k, b); blocked {
+					b = "[masked]"
+				}
+				label := fmt.Sprintf("%s: + %s = %s", path, k, short(b))
+				switch kind {
+				case "-":
+					label = fmt.Sprintf("%s: - %s = %s", path, k, short(a))
+				case "~":
+					label = fmt.Sprintf("%s: ~ %s: %s → %s", path, k, short(a), short(b))
+				}
+				if a == "[masked]" || b == "[masked]" {
+					label += " [WARNING: policy-blocked value in repo]"
+				}
+				medium = append(medium, label)
+			}
+			if len(e.checkFile(path, newData)) > 0 {
+				medium = append(medium, path+": WARNING: policy-blocked content masked")
+			}
+			continue
+		}
+		low = append(low, path+": changed")
+	}
+	in.Groups = Groups{High: high, Medium: medium, Low: low}
+	in.AppsChanged, in.SettingsChanged = apps, preferences
+	return in, nil
+}
+
+func (e *Engine) Review(yes bool) error {
+	in, err := e.Incoming()
+	if err != nil {
+		return err
+	}
+	if in.Count == 0 {
+		fmt.Fprintln(e.Out, "up to date")
+		return nil
+	}
+	for _, g := range []struct {
+		name  string
+		lines []string
+	}{{"HIGH", in.Groups.High}, {"MEDIUM", in.Groups.Medium}, {"LOW", in.Groups.Low}} {
+		if len(g.lines) > 0 {
+			fmt.Fprintln(e.Out, g.name)
+			for _, l := range g.lines {
+				fmt.Fprintln(e.Out, "  "+l)
+			}
+		}
+	}
+	if !yes {
+		fmt.Fprint(e.Out, "Accept these changes? y/N ")
+		answer, _ := bufio.NewReader(e.In).ReadString('\n')
+		answer = strings.ToLower(strings.TrimSpace(answer))
+		if answer != "y" && answer != "yes" {
+			return nil
+		}
+	}
+	if err := e.Accept(in); err != nil {
+		return err
+	}
+	if in.AppsChanged {
+		fmt.Fprintln(e.Out, "Next: heron land")
+	}
+	if in.SettingsChanged {
+		fmt.Fprintln(e.Out, "Next: heron restore")
+	}
+	return nil
+}
+
+// Accept applies only the revision that was reviewed.
+func (e *Engine) Accept(in Incoming) error {
+	if in.Remote == "" || in.Count <= 0 {
+		return fmt.Errorf("no incoming changes to accept")
+	}
+	if err := e.fetch(); err != nil {
+		return err
+	}
+	remote, err := e.git("rev-parse", "origin/main")
+	if err != nil {
+		return err
+	}
+	if remote != in.Remote {
+		return fmt.Errorf("origin/main changed; fetch and review again")
+	}
+	if err = e.AutoSync("before sync review"); err != nil {
+		return err
+	}
+	local, err := e.git("rev-list", "--count", "origin/main..HEAD")
+	if err != nil {
+		return err
+	}
+	if local == "0" {
+		if _, err = e.git("merge", "--ff-only", "origin/main"); err != nil {
+			return fmt.Errorf("fast-forward failed: %w", err)
+		}
+	} else {
+		if _, err = e.git("rebase", "origin/main"); err != nil {
+			conflicts, _ := e.git("diff", "--name-only", "--diff-filter=U")
+			_, abortErr := e.git("rebase", "--abort")
+			if abortErr != nil {
+				return fmt.Errorf("rebase failed; abort also failed: %v; resolve manually; conflicts: %s", abortErr, conflicts)
+			}
+			return fmt.Errorf("rebase conflict (aborted): %s\nResolve the conflicting files and run heron sync review again", conflicts)
+		}
+	}
+	if err = e.save(remote); err != nil {
+		return err
+	}
+	if local != "0" {
+		if err = e.push(); err != nil {
+			fmt.Fprintln(e.Out, "committed locally; will push on next sync")
+		}
+	}
+	return nil
+}

@@ -1,0 +1,31 @@
+schema      = 1
+name        = "iTerm2"
+cask        = "iterm2"
+bundle_id   = "com.googlecode.iterm2"
+quit_first  = true   # iTerm2 writes its preferences back on quit
+status      = "documented"   # not installed on the authoring Mac
+docs        = [
+  "https://iterm2.com/documentation-preferences-general.html",
+  "https://iterm2.com/documentation-dynamic-profiles.html",
+]
+note        = "If 'Load settings from a custom folder or URL' is on, heron asks whether to skip this recipe."
+
+# Profiles, colours, keys and appearance all live in this domain. iTerm2 prefixes keys it
+# never wants synced with NoSync, so the whole domain is included minus those and window state.
+[[defaults]]
+domain  = "com.googlecode.iterm2"
+include = ["*"]
+exclude = [
+  "NoSync*", "NSWindow Frame *", "NSSplitView *", "NSNavPanel*", "NSOSPLastRootDirectory",
+  "NSToolbar Configuration *", "SU*", "iTerm Version", "PrefsCustomFolder", "LoadPrefsFromCustomFolder",
+]
+
+[[file]]
+path     = "~/Library/Application Support/iTerm2/DynamicProfiles/"
+optional = true
+
+[never]
+items = [
+  "~/Library/Application Support/iTerm2/   # except DynamicProfiles: saved state, scripts runtime",
+  "~/Library/Saved Application State/com.googlecode.iterm2.savedState/",
+]

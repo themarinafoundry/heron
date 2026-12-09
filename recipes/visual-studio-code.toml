@@ -1,0 +1,42 @@
+schema      = 1
+name        = "VS Code"
+cask        = "visual-studio-code"
+bundle_id   = "com.microsoft.VSCode"
+quit_first  = false
+status      = "documented"   # not installed on the authoring Mac; paths from official docs
+docs        = [
+  "https://code.visualstudio.com/docs/configure/settings",
+  "https://code.visualstudio.com/docs/configure/profiles",
+  "https://code.visualstudio.com/docs/configure/extensions/extension-marketplace",
+]
+note        = "If VS Code Settings Sync is on, heron asks whether to skip this recipe and let VS Code sync itself."
+
+[[file]]
+path = "~/Library/Application Support/Code/User/settings.json"
+
+[[file]]
+path     = "~/Library/Application Support/Code/User/keybindings.json"
+optional = true
+
+[[file]]
+path     = "~/Library/Application Support/Code/User/snippets/"
+optional = true
+
+[[file]]
+path     = "~/Library/Application Support/Code/User/profiles/"
+optional = true
+exclude  = ["*/globalStorage/", "*/workspaceStorage/"]
+
+# Extension IDs become Brewfile `vscode "<id>"` lines, installed by brew bundle.
+[[extensions]]
+list = "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code --list-extensions"
+kind = "vscode"
+
+[never]
+items = [
+  "~/Library/Application Support/Code/User/globalStorage/   # extension state, tokens",
+  "~/Library/Application Support/Code/User/workspaceStorage/",
+  "~/Library/Application Support/Code/User/sync/",
+  "~/Library/Application Support/Code/User/History/",
+  "~/.vscode/extensions/   # reinstalled from the extension list instead",
+]

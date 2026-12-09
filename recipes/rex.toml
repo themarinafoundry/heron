@@ -1,0 +1,32 @@
+schema      = 1
+name        = "Rex"
+cask        = "rex-app"
+bundle_id   = "com.superlogical.rex"
+quit_first  = true   # the defaults domain below is cached by cfprefsd while Rex runs
+status      = "verified"
+verified_on = "Rex 1.0.0 (2275), macOS 27.2.1, 2026-12-09"
+
+[[file]]
+path = "~/.config/rex/init.lua"
+
+[[file]]
+path     = "~/Library/Application Support/com.superlogical.rex/Shortcuts/shortcuts.json"
+optional = true
+
+# Theme, terminal font, tab style and sidebar live here, not in files.
+[[defaults]]
+domain  = "com.superlogical.rex"
+include = ["Workspace.*"]
+exclude = [
+  "Workspace.lastFocusedSession",
+  "Workspace.programActivitySeen",
+  "Workspace.launchKeyboardLayoutID",
+]
+
+[never]
+items = [
+  "~/Library/Application Support/rex/   # host-id, machine-owner, servers, socket, terminal snapshots",
+  "~/Library/Application Support/com.superlogical.rex/RexServer/",
+  "defaults keys RexSync.*, rex.server.*, rex.local-server.*, rex.sync.*   # per-machine server pairing",
+  "defaults keys NSWindow Frame *, SU*, Onboarding.*, Shortcuts.*Prompt",
+]

@@ -1,0 +1,31 @@
+schema      = 1
+name        = "Yaak"
+cask        = "yaak"
+bundle_id   = "app.yaak.desktop"
+quit_first  = true   # Yaak holds db.sqlite open
+status      = "verified"
+verified_on = "Yaak 2026.9.1 (last migration 20260902000000), macOS 27.2.1, 2026-12-09"
+note        = "Workspaces and requests are not synced here; use Yaak's own Git sync (Settings > Workspace > sync directory)."
+
+# App preferences are one row in the settings table. Columns missing on either Mac are skipped with a warning.
+[[sqlite]]
+path    = "~/Library/Application Support/app.yaak.desktop/db.sqlite"
+table   = "settings"
+where   = "id = 'default'"
+columns = [
+  "theme", "appearance", "theme_dark", "theme_light",
+  "interface_font", "interface_font_size", "interface_scale",
+  "editor_font", "editor_font_size", "editor_soft_wrap", "editor_keymap",
+  "colored_methods", "hide_window_controls", "use_native_titlebar", "open_workspace_new_window",
+  "hotkeys", "update_channel", "autoupdate", "auto_download_updates", "check_notifications",
+  "telemetry", "prompt_feedback", "hide_license_badge",
+]
+
+[never]
+items = [
+  "settings.proxy, settings.client_certificates   # network setup and certificate paths for this Mac",
+  "settings.id, model, created_at, updated_at",
+  "every other table: workspaces, requests, environments, cookie_jars, responses",
+  "~/Library/Application Support/app.yaak.desktop/responses/",
+  "~/Library/Application Support/app.yaak.desktop/window-state.json",
+]

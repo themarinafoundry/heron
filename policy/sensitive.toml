@@ -1,0 +1,90 @@
+# Sensitive data policy.
+#
+# Scope: heron syncs apps and their preferences, nothing else. Keys, tokens, credentials, accounts,
+# device identities and personal data are out of scope by design: recipes should never include
+# them, and these rules catch anything a recipe or an app update lets through.
+#
+# heron applies these rules to every capture, after a recipe's include list, and again to every
+# commit. A recipe cannot override them, and there is no flag to skip them.
+#
+# What happens on a match:
+#   [[json]], [[defaults]], [[sqlite]]  the key or column is dropped from the capture and reported.
+#                                       On restore it is never written, so the other Mac keeps its own value.
+#   [[file]]                            the whole file is skipped and reported with the line number.
+#                                       Move the secret out of the file (env var, Keychain, 1Password) to sync it.
+#   git commit                          the commit is refused.
+#
+# Patterns are RE2 regular expressions (Go's regexp), so no lookarounds. Single quotes mean no escaping.
+schema = 1
+
+# Key, column or path-segment names. Checked at every nesting level, against string, data, array
+# and object values. Booleans are exempt; numbers are exempt only from secret-name rules.
+[names]
+secret = [
+  '(?i)token',
+  '(?i)secret',
+  '(?i)passw(or)?d|passphrase|\bpin\b',
+  '(?i)cookie',
+  '(?i)api[_-]?key|access[_-]?key|private[_-]?key|signing[_-]?key|encryption[_-]?key',
+  '(?i)credential',
+  '(?i)bearer|authorization|oauth|auth[_-]?(token|key|header|code|data|state)',
+  '(?i)session[_-]?(id|key|token|data)?$',
+  '(?i)licen[cs]e[_-]?(key|code)|serial[_-]?(number|key)?$|activation',
+  '(?i)keypair|certificate|\.pem$|\.p12$',
+]
+identity = [
+  '(?i)account',
+  '(?i)(device|host|machine|install(ation)?|anonymous|client|user)[_-]?(id|uuid|name)$',
+  '(?i)^(anonymous|environment|host|device|machine)-id$',
+  '(?i)profile[_-]?id$',
+]
+personal = [
+  '(?i)e-?mail',
+  '(^|[_.-])(?i:phone)|[a-z]Phone|(?i:telephone|phone[_-]?number|mobile[_-]?number)',   # not "microphone"
+  '(?i)(full|first|last|given|family|real|display|user)[_-]?name$',
+  '(?i)(street|postal|home|billing|mailing|ip)[_-]?address|zip[_-]?code|postcode',
+  '(?i)birth|dob$|ssn|passport',
+]
+
+# Values. Checked in every captured string and in every line of every captured file.
+[values]
+patterns = [
+  { name = "GitHub token",        re = 'gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}' },
+  { name = "Anthropic key",       re = 'sk-ant-[A-Za-z0-9_-]{20,}' },
+  { name = "OpenAI-style key",    re = 'sk-(proj-)?[A-Za-z0-9_-]{20,}' },
+  { name = "AWS access key",      re = '(AKIA|ASIA)[0-9A-Z]{16}' },
+  { name = "Google API key",      re = 'AIza[0-9A-Za-z_-]{35}' },
+  { name = "Slack token",         re = 'xox[abposr]-[A-Za-z0-9-]{10,}' },
+  { name = "Stripe key",          re = '(sk|rk)_(live|test)_[A-Za-z0-9]{16,}' },
+  { name = "npm token",           re = 'npm_[A-Za-z0-9]{36}' },
+  { name = "JWT",                 re = 'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}' },
+  { name = "Private key block",   re = '-----BEGIN [A-Z ]*PRIVATE KEY-----' },
+  { name = "Password in URL",     re = '[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@' },
+  { name = "Bearer header",       re = '(?i)bearer\s+[A-Za-z0-9._~+/-]{20,}' },
+  { name = "Assigned secret",     re = "(?i)(token|secret|password|api[_-]?key)\\s*[:=]\\s*[\"']?[^\\s\"']{12,}" },
+  # Not followed by ":" or "/" so Git remotes (git@github.com:org/repo, ssh://git@host/repo) still sync.
+  { name = "Email address",       re = '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}($|[^:/A-Za-z0-9.-]|\.($|\s))' },
+]
+
+# Paths that are never read, whatever a recipe says.
+[paths]
+never = [
+  "~/Library/Keychains/",
+  "~/Library/Containers/",
+  "~/Library/Group Containers/",
+  "~/Library/Cookies/",
+  "~/Library/Application Support/Google/Chrome/",
+  "~/Library/Application Support/BraveSoftware/",
+  "~/Library/Application Support/Firefox/",
+  "~/.ssh/",
+  "~/.gnupg/",
+  "~/.aws/",
+  "~/.config/gcloud/",
+  "~/.config/gh/hosts.yml",
+  "~/.netrc",
+  "~/.npmrc",
+  "~/.pypirc",
+  "~/.docker/config.json",
+  "~/.kube/config",
+  "~/.git-credentials",
+]

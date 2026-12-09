@@ -1,0 +1,17 @@
+# research for the author, not part of the open-source repo
+research_notes/
+reports/
+
+# build output
+/heron
+/dist/
+*.test
+*.out
+.DS_Store
+/bin/
+
+# icon explorations (kept locally, not published)
+design/icon/prototypes/
+
+# local assistant outputs
+Claude outputs/

@@ -1,0 +1,52 @@
+schema      = 1
+name        = "T3 Code"
+cask        = "t3-code"
+bundle_id   = "com.t3tools.t3code"
+quit_first  = false
+status      = "verified"
+verified_on = "T3 Code 0.1.15, macOS 27.2.1, 2026-12-09"
+
+# Model preferences and defaults. instanceId is a provider name ("claudeAgent"), not a machine ID.
+[[file]]
+path = "~/.t3/userdata/settings.json"
+
+[[file]]
+path = "~/.t3/userdata/keybindings.json"
+
+[[file]]
+path     = "~/.t3/userdata/themes/"
+optional = true
+
+# Mostly UI preferences, but it also holds this Mac's microphone device IDs and browser profile IDs.
+[[json]]
+path    = "~/.t3/userdata/client-settings.json"
+include = [
+  "appearanceContrast", "boringSidebar*", "browserAutoShowFloatingPreview", "browserCustomSearchUrl",
+  "browserDefaultAppearance", "browserDefaultViewport", "browserDefaultZoomFactor", "browserLinkTarget",
+  "browserRecording*", "browserSearchEngine", "chatWidth", "composerRichTextEnabled", "confirm*",
+  "diff*", "effortDisplay", "environmentIdentificationMode", "favorites", "followUpBehavior",
+  "fontFamily*", "fontSize*", "fontSmoothing", "glassOpacity", "htmlPreviewWidth",
+  "inAppNotificationsEnabled", "language", "mathRenderingEnabled", "notificationMode",
+  "panelAnimationDurationMs", "persistComposerContextStrip", "proactivePanelsEnabled",
+  "providerModelPreferences", "pullRequestLinksOpenInApp", "pullRequestMergeMethodOverrides",
+  "readAloud", "screenReader*", "sendShortcut", "showSkillsInSlashMenu", "sideThreadOpenTarget",
+  "sidebar*", "snapShot*", "speech*", "threadDetails*", "timestampFormat", "toolCallVisibility",
+  "voiceShortcutMode", "wordWrap",
+]
+# browserProfiles and browserDefaultProfileId point at per-Mac browser profiles.
+# loadBalancing* depends on which provider accounts are signed in on this Mac.
+exclude = ["voiceMicrophone", "voiceMicrophones", "browserDefaultProfileId", "browserProfiles", "loadBalancing*"]
+
+[never]
+items = [
+  "~/.t3/userdata/desktop-settings.json   # main window position and size only",
+  "~/.t3/userdata/anonymous-id",
+  "~/.t3/userdata/environment-id",
+  "~/.t3/userdata/desktop-host-scope",
+  "~/.t3/userdata/clerk/                  # sign-in session",
+  "~/.t3/userdata/secrets/",
+  "~/.t3/userdata/*.sqlite*               # threads and server state",
+  "~/.t3/userdata/logs/",
+  "~/.t3/caches/",
+  "~/Library/Application Support/t3code-v2/   # Electron browser data, cookies",
+]

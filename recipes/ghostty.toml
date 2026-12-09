@@ -1,0 +1,34 @@
+schema      = 1
+name        = "Ghostty"
+cask        = "ghostty"
+bundle_id   = "com.mitchellh.ghostty"
+quit_first  = false
+status      = "verified"
+verified_on = "Ghostty 1.4.0, macOS 27.2.1, 2026-12-09"
+docs        = ["https://ghostty.org/docs/config"]
+
+# Ghostty reads both locations on macOS. Capture whichever exist; restore to the same path.
+[[file]]
+path     = "~/Library/Application Support/com.mitchellh.ghostty/config.ghostty"
+optional = true
+
+[[file]]
+path     = "~/Library/Application Support/com.mitchellh.ghostty/config"
+optional = true
+
+[[file]]
+path     = "~/.config/ghostty/config"
+optional = true
+
+[[file]]
+path     = "~/.config/ghostty/config.ghostty"
+optional = true
+
+[[file]]
+path     = "~/.config/ghostty/themes/"
+optional = true
+
+[never]
+items = [
+  "defaults domain com.mitchellh.ghostty   # only window position, update checks and icon choice",
+]

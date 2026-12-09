@@ -1,0 +1,1 @@
+[{"token":"rex-app","version":"1,2","artifacts":[{"app":["Rex.app"]}]},{"token":"rex-app@snapshot","version":"1,2","artifacts":[{"app":["Rex.app"]}]},{"token":"1password","auto_updates":true,"artifacts":[{"app":["1Password.app"]}]},{"token":"1password@beta","artifacts":[{"app":["1Password.app"]}]}]

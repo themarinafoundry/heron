@@ -1,0 +1,35 @@
+schema      = 1
+name        = "Zed"
+cask        = "zed"
+bundle_id   = "dev.zed.Zed"
+quit_first  = false   # Zed reloads these files live
+status      = "verified"
+verified_on = "Zed 1.31.0, macOS 27.2.1, 2026-12-09"
+docs        = ["https://zed.dev/docs/configuring-zed", "https://zed.dev/docs/key-bindings"]
+note        = "Files are JSON with comments; copied as-is, never parsed. Extensions reinstall from auto_install_extensions in settings.json."
+
+[[file]]
+path = "~/.config/zed/settings.json"
+
+[[file]]
+path     = "~/.config/zed/keymap.json"
+optional = true
+
+[[file]]
+path     = "~/.config/zed/tasks.json"
+optional = true
+
+[[file]]
+path     = "~/.config/zed/themes/"
+optional = true
+
+[[file]]
+path     = "~/.config/zed/snippets/"
+optional = true
+
+[never]
+items = [
+  "~/.config/zed/*.bak",
+  "~/.config/zed/prompts/   # prompt library, binary LMDB database",
+  "~/Library/Application Support/Zed/   # extensions, language servers, threads, caches",
+]
