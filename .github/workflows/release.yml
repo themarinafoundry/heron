@@ -1,0 +1,65 @@
+name: Release
+
+# Push a tag like v0.2.0 to release. Tags with a hyphen (v0.2.0-rc.1)
+# become pre-releases and do not update the Homebrew formula.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+
+  release:
+    needs: test-macos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--verify-tag --generate-notes --title "$GITHUB_REF_NAME")
+          [[ "$GITHUB_REF_NAME" == *-* ]] && flags+=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}"
+
+      - name: Render Homebrew formula
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          url="https://github.com/${GITHUB_REPOSITORY}/archive/refs/tags/${GITHUB_REF_NAME}.tar.gz"
+          sha=$(curl -fsSL "$url" | sha256sum | cut -d' ' -f1)
+          sed -e "s|@URL@|$url|" -e "s|@SHA256@|$sha|" .github/homebrew/heron.rb > heron.rb
+          cat heron.rb
+
+      - name: Update the tap
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$TAP_TOKEN" ]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN is not set; copy the formula above to themarinafoundry/homebrew-tap/Formula/heron.rb by hand."
+            exit 0
+          fi
+          git clone "https://x-access-token:${TAP_TOKEN}@github.com/themarinafoundry/homebrew-tap.git" tap
+          mkdir -p tap/Formula
+          cp heron.rb tap/Formula/heron.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/heron.rb
+          git diff --cached --quiet && { echo "Formula unchanged"; exit 0; }
+          git commit -m "heron ${GITHUB_REF_NAME#v}"
+          git push

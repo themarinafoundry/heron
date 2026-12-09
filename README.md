@@ -32,6 +32,16 @@ It syncs **apps and their preferences only**. Keys, tokens, passwords, accounts 
 
 ## Install
 
+### With Homebrew
+
+```sh
+brew tap themarinafoundry/tap
+brew trust --tap themarinafoundry/tap   # Homebrew 6+ loads third-party taps only once trusted
+brew install heron
+```
+
+Homebrew builds heron from source, so the first install takes a minute. `brew upgrade heron` gets new releases, and `brew install --HEAD heron` builds the latest `main`.
+
 ### From source
 
 You need [Go](https://go.dev/dl/) 1.21 or newer. Go downloads the exact toolchain listed in `go.mod` automatically.
@@ -51,10 +61,6 @@ go install github.com/themarinafoundry/heron/cmd/heron@latest
 ```
 
 `make` builds `./bin/heron`, `make test` runs vet and the tests, and `make uninstall` removes the binary (run `heron sync schedule --off` first if you turned on the background check). To update, `git pull` and `make install` again.
-
-### With Homebrew
-
-A tap will be published with the first release.
 
 ## Quick start
 
