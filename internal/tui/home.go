@@ -502,7 +502,7 @@ func (m Home) View() string {
 		}
 	}
 	if m.asking {
-		message = fmt.Sprintf("Save %d change(s) and push to GitHub? y = save · n = discard · Esc = keep editing", len(m.pending))
+		message = fmt.Sprintf("Save %d change(s) and push to GitHub? y Save · n Discard · Esc Back", len(m.pending))
 	}
 	fmt.Fprintln(&b, fit(message, width))
 	fmt.Fprintln(&b, footer(width, "↑↓ Move", "Tab Profiles/Apps", "Space Mark [+] add / [-] remove", "q Quit"))

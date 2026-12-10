@@ -629,9 +629,9 @@ func (m Model) View() string {
 		fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | Home/End or g/G top/bottom | ←→/Tab tabs | 1–4 tabs | Space select | / search | Esc clear | r refresh | i install | u uninstall | a add | t trust | Enter adopt | f reinstall | s skip | q quit")
 	}
 	if m.tab == 0 {
-		fmt.Fprintln(&b, footer(m.width, "↑↓", "Space Select", "i Install", "u Uninstall", "←→ Tabs", "/ Search", "? Help", "Q Quit"))
+		fmt.Fprintln(&b, footer(m.width, "↑↓ Move", "Space Select", "i Install", "u Uninstall", "←→ Tabs", "/ Search", "? Help", "q Quit"))
 	} else {
-		fmt.Fprintln(&b, footer(m.width, "↑↓", "Enter Adopt", "a Add", "←→ Tabs", "/ Search", "? Help", "Q Quit"))
+		fmt.Fprintln(&b, footer(m.width, "↑↓ Move", "Enter Adopt", "a Add", "←→ Tabs", "/ Search", "? Help", "q Quit"))
 	}
 	return b.String()
 }

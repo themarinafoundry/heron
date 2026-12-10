@@ -105,7 +105,7 @@ Or without Git: `heron export --profile vm ~/Desktop/vm.json`, then `heron impor
 
 Changes you make are committed and pushed automatically. Changes from other Macs wait until you accept them.
 
-Or just run `heron` for the terminal interface: arrow keys to move, Enter to open, `q` to go back, `?` for all keys.
+Or just run `heron`: ↑↓ to move, Tab to switch between profiles and apps, Space to mark an app to add `[+]` or remove `[-]`, and `q` to quit (heron asks before saving). Every screen uses the same keys: `q` quits and `Esc` goes back.
 
 ## Supported apps
 

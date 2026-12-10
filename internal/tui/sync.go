@@ -261,6 +261,6 @@ func (m Model) viewSync() string {
 	if m.help {
 		fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | Home/End or g/G top/bottom | ←→/Tab tabs | 1–4 tabs | f fetch | p push | a accept | s schedule | r refresh | / search | Esc clear | q quit")
 	}
-	fmt.Fprintln(&b, footer(m.width, "↑↓", "f Fetch", "a Accept", "p Push", "s Schedule", "←→ Tabs", "/ Search", "? Help", "Q Quit"))
+	fmt.Fprintln(&b, footer(m.width, "↑↓ Move", "f Fetch", "a Accept", "p Push", "s Schedule", "←→ Tabs", "/ Search", "? Help", "q Quit"))
 	return b.String()
 }

@@ -157,7 +157,7 @@ func chooseInstall(choices []landChoice) ([]manifest.Entry, bool, error) {
 	if len(rows) == 0 {
 		return nil, true, nil
 	}
-	picked, ok, err := tui.Pick(fmt.Sprintf("Choose what to install (%d). Space toggles, Enter installs, Esc cancels.", len(rows)), rows)
+	picked, ok, err := tui.Pick(fmt.Sprintf("Choose what to install (%d). Space toggles, Enter installs, q quits.", len(rows)), rows)
 	if err != nil || !ok {
 		return nil, ok, err
 	}

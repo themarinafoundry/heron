@@ -337,7 +337,7 @@ func (m SyncPane) View() string {
 		fmt.Fprintln(&b, "Install new apps and restore changed settings now? y/N")
 	}
 	if m.help {
-		fmt.Fprintln(&b, "↑↓/j/k scroll | PgUp/PgDn page | g/G top/bottom | r refresh\nPush captures settings first. Pull brings GitHub's changes to this Mac.")
+		fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | g/G top/bottom | r refresh | q quit\nPush captures settings first. Pull brings GitHub's changes to this Mac.")
 	}
 	if m.setup {
 		if m.inputKind != "" {
@@ -346,7 +346,7 @@ func (m SyncPane) View() string {
 			fmt.Fprintln(&b, footer(m.width, "c Create private repo", "o Clone existing", "? Help", "q Quit"))
 		}
 	} else {
-		fmt.Fprintln(&b, footer(m.width, "↑↓ Scroll", "p Push", "l Pull", "? Help", "q/Esc Quit"))
+		fmt.Fprintln(&b, footer(m.width, "↑↓ Move", "p Push", "l Pull", "? Help", "q Quit"))
 	}
 	return b.String()
 }

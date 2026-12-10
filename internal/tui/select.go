@@ -96,9 +96,9 @@ func (m chooser) View() string {
 		fmt.Fprintln(&b, line)
 	}
 	if m.help {
-		fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | Home/End or g/G top/bottom | Space select | a select all | Enter confirm | Esc/q cancel")
+		fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | Home/End or g/G top/bottom | Space select | a select all | Enter confirm | q quit")
 	}
-	fmt.Fprintln(&b, footer(m.width, "↑↓", "Space Select", "a All", "Enter Confirm", "? Help", "Esc Cancel"))
+	fmt.Fprintln(&b, footer(m.width, "↑↓ Move", "Space Select", "a All", "Enter Confirm", "? Help", "q Quit"))
 	return b.String()
 }
 func Select(choices []Choice) ([]Choice, bool, error) {

@@ -175,7 +175,7 @@ func TestSyncPaneRenderingAndNavigation(t *testing.T) {
 	f.comparison = syncengine.Comparison{Initialized: true, Unpushed: 2, Incoming: 1, Hosts: []string{"office"}, Files: []syncengine.FileDiff{{Path: "heron.txt", Lines: []string{"+ cask local", "- cask remote"}}, {Profile: "vm", Path: "settings/app/home/prefs", Lines: []string{"+ theme=dark"}}}}
 	m, _ = paneDeliver(m, m.Init())
 	view := m.View()
-	for _, want := range []string{"2 local commit(s) to push, 1 incoming commit(s) from office", "+ only on this Mac   - only on GitHub", "heron.txt", "profile vm: settings/app/home/prefs", "p Push", "l Pull", "? Help", "q/Esc Quit", "\x1b[32m+ cask local", "\x1b[31m- cask remote"} {
+	for _, want := range []string{"2 local commit(s) to push, 1 incoming commit(s) from office", "+ only on this Mac   - only on GitHub", "heron.txt", "profile vm: settings/app/home/prefs", "p Push", "l Pull", "? Help", "q Quit", "\x1b[32m+ cask local", "\x1b[31m- cask remote"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q in %q", want, view)
 		}

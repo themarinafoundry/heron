@@ -62,7 +62,7 @@ func OfferTrust(r Runner, bin string, taps []string, items map[string][]string) 
 	all := false
 	for i, tap := range taps {
 		if !all {
-			switch ReadAnswer(fmt.Sprintf("Trust %s? [y/N, a = all, q = stop] ", ui.Name(tap))) {
+			switch ReadAnswer(fmt.Sprintf("Trust %s? [y/N, a = all, q = quit] ", ui.Name(tap))) {
 			case "y", "yes":
 			case "a", "all":
 				all = true

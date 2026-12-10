@@ -384,9 +384,9 @@ func (m Model) viewSettings() string {
 			fmt.Fprintln(&b, m.confirm)
 		}
 		if m.help {
-			fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | Home/End or g/G top/bottom | Esc/q back | Ctrl+C quit")
+			fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | Home/End or g/G top/bottom | Esc back | q quit")
 		}
-		fmt.Fprintln(&b, footer(m.width, "↑↓", "PgUp/PgDn", "g/G Top/Bottom", "? Help", "Esc Back"))
+		fmt.Fprintln(&b, footer(m.width, "↑↓ Move", "PgUp/PgDn", "g/G Top/Bottom", "? Help", "Esc Back"))
 		return b.String()
 	}
 	var lines []string
@@ -488,9 +488,9 @@ func (m Model) viewSettings() string {
 		fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | Home/End or g/G top/bottom | / search | Esc clear/back | Enter open | x exclude | c capture | d diff | R restore | r refresh | ←→/Tab tabs | 1–4 tabs | q quit")
 	}
 	if s.pane == 0 {
-		fmt.Fprintln(&b, footer(m.width, "↑↓", "Enter Open", "c Capture", "←→ Tabs", "/ Search", "? Help", "Q Quit"))
+		fmt.Fprintln(&b, footer(m.width, "↑↓ Move", "Enter Open", "c Capture", "←→ Tabs", "/ Search", "? Help", "q Quit"))
 	} else {
-		fmt.Fprintln(&b, footer(m.width, "↑↓", "x Exclude", "d Diff", "R Restore", "/ Search", "? Help", "Esc Back"))
+		fmt.Fprintln(&b, footer(m.width, "↑↓ Move", "x Exclude", "d Diff", "R Restore", "/ Search", "? Help", "Esc Back"))
 	}
 	return b.String()
 }
