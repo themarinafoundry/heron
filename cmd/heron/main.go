@@ -94,6 +94,7 @@ func main() {
 		os.Exit(1)
 	}
 	cmd.SetErrPrefix(ui.ErrPrefix())
+	hideCommands(cmd)
 	if e := cmd.Execute(); e != nil {
 		os.Exit(1)
 	}
