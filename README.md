@@ -75,6 +75,24 @@ heron land && heron restore
 
 The file holds your app list, any custom settings locations, and every captured settings file with the place it restores to. It goes through the same privacy checks as Git sync, and `import` backs up anything it replaces. If Git sync is also set up, importing commits and pushes the result.
 
+### Profiles: a different set of apps for another machine
+
+Keep a smaller setup for a VM, or a work Mac, alongside your main one. Each profile is its own file with its own app list and settings.
+
+```sh
+heron profile create vm      # on your Mac: pick the apps the VM needs (Space, then Enter)
+heron profile                # list profiles; * marks the one this Mac uses
+```
+
+On the VM:
+
+```sh
+heron sync init --clone https://github.com/<you>/my-macs.git --profile vm
+heron land && heron restore
+```
+
+Or without Git: `heron export --profile vm ~/Desktop/vm.json`, then `heron import ~/Desktop/vm.json` on the VM. Switch a machine later with `heron profile use <name>`. Profiles don't change each other: adding an app on your Mac doesn't add it to the VM.
+
 ## Day to day
 
 - **Add or remove an app:** `heron catch cask zed` / `heron release zed`
@@ -142,6 +160,7 @@ This is saved in `~/.config/heron/app-settings.toml`, which you can also edit by
 | `heron settings <app>` | | Show an app's settings |
 | `heron sync review` | | Review and accept changes from other Macs |
 | `heron sync schedule` | | Check for changes in the background |
+| `heron profile` | | List profiles (`create`, `use`, `delete`) |
 | `heron adopt <cask>` | | Let Homebrew manage an app you installed by hand |
 | `heron doctor` | | Check Homebrew |
 
@@ -160,7 +179,7 @@ mas     497799835 Xcode
 
 Kinds are `tap`, `brew`, `cask` and `mas` (App Store), plus `vscode`, `go`, `cargo`, `npm` and `uv`. `+settings` syncs the app's settings and `+service` starts a formula as a background service.
 
-The Git repository tracks only `heron.json` and `.gitignore`. `heron.json` uses the same format as `heron export`, without the export timestamp. `~/.config/heron/` is this Mac's expanded working copy. heron packs it into `heron.json` before each commit and unpacks incoming changes after clone or acceptance, backing up replaced files to `~/.local/state/heron/backups/sync/<time>/`. Edit `heron.txt` by hand, not `heron.json`: heron regenerates it.
+The Git repository tracks only `heron.json`, one `profiles/<name>.json` per extra profile, and `.gitignore`. They use the same format as `heron export`, without the export timestamp. `~/.config/heron/` is the expanded copy of the profile this Mac uses: heron packs it into that profile's file before each commit and unpacks incoming changes after clone or acceptance, backing up replaced files to `~/.local/state/heron/backups/sync/<time>/`. Edit `heron.txt` by hand, not the JSON files: heron regenerates them.
 
 ## Build from source
 

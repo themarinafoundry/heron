@@ -11,19 +11,28 @@ import (
 // filesAt expands a revision into folder files: from heron.json when the revision has one,
 // otherwise from the files a repository tracked before heron synced a single file.
 func (e *Engine) filesAt(rev string) (map[string][]byte, error) {
+	return e.profileAt(rev, e.activeFile())
+}
+
+// profileAt expands one profile file at a revision. A missing profile is empty, except that
+// heron.json falls back to the files a repository tracked before heron.json existed.
+func (e *Engine) profileAt(rev, file string) (map[string][]byte, error) {
 	if rev == "" {
 		return map[string][]byte{}, nil
 	}
-	if _, err := e.git("cat-file", "-e", rev+":"+RepoFile); err == nil {
-		data, err := e.Runner.Run("git", "-C", e.Paths.Config, "show", rev+":"+RepoFile)
+	if _, err := e.git("cat-file", "-e", rev+":"+file); err == nil {
+		data, err := e.Runner.Run("git", "-C", e.Paths.Config, "show", rev+":"+file)
 		if err != nil {
 			return nil, err
 		}
 		files, err := e.expand(data)
 		if err != nil {
-			return nil, fmt.Errorf("%s at %.7s: %w", RepoFile, rev, err)
+			return nil, fmt.Errorf("%s at %.7s: %w", file, rev, err)
 		}
 		return files, nil
+	}
+	if file != RepoFile {
+		return map[string][]byte{}, nil
 	}
 	names, err := e.git("ls-tree", "-r", "-z", "--name-only", rev)
 	if err != nil {

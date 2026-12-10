@@ -3,6 +3,7 @@ package sync
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -92,6 +93,7 @@ const gitignore = `# heron syncs only heron.json. Everything else in this folder
 # expanded copy of it, rebuilt from heron.json after every sync.
 /*
 !/heron.json
+!/profiles/
 !/.gitignore
 `
 
@@ -256,7 +258,7 @@ func (e *Engine) commit(reason string) error {
 	}
 	var old []string
 	for _, name := range strings.Split(tracked, "\x00") {
-		if name != "" && name != RepoFile && name != ".gitignore" {
+		if name != "" && !isProfileFile(name) && name != ".gitignore" {
 			old = append(old, name)
 		}
 	}
@@ -291,11 +293,15 @@ func (e *Engine) commit(reason string) error {
 		if er != nil {
 			return er
 		}
-		if name == RepoFile {
+		if isProfileFile(name) {
 			// Checked file by file, as the folder it expands to.
 			if _, er = e.expand(data); er != nil {
-				issues = append(issues, RepoFile+": "+er.Error())
+				issues = append(issues, name+": "+er.Error())
 			}
+			continue
+		}
+		if strings.HasPrefix(name, "profiles/") {
+			issues = append(issues, name+": not a profile file (profiles/<name>.json)")
 			continue
 		}
 		issues = append(issues, e.checkFile(name, data)...)
@@ -740,6 +746,32 @@ func (e *Engine) Incoming() (Incoming, error) {
 		}
 		low = append(low, path+": changed")
 	}
+	// Other profiles are listed, not detailed: they change nothing on this Mac.
+	active := e.activeFile()
+	others := map[string]bool{}
+	for _, rev := range []string{base, remote} {
+		for _, f := range e.profileFilesAt(rev) {
+			if f != active {
+				others[f] = true
+			}
+		}
+	}
+	var otherNames []string
+	for f := range others {
+		otherNames = append(otherNames, f)
+	}
+	sort.Strings(otherNames)
+	for _, f := range otherNames {
+		old, cur := e.show(base, f), e.show(remote, f)
+		switch {
+		case old == nil:
+			low = append(low, "profile "+profileName(f)+": added")
+		case cur == nil:
+			low = append(low, "profile "+profileName(f)+": removed")
+		case !bytes.Equal(old, cur):
+			low = append(low, "profile "+profileName(f)+": changed (not the profile this Mac uses)")
+		}
+	}
 	in.Groups = Groups{High: high, Medium: medium, Low: low}
 	in.AppsChanged, in.SettingsChanged = apps, preferences
 	return in, nil
@@ -828,51 +860,112 @@ func (e *Engine) Accept(in Incoming) error {
 	return nil
 }
 
-// mergeIncoming merges the reviewed revision into local commits file by file (see merge3)
-// and records the result as a merge commit holding the merged heron.json.
+// profileFilesAt lists the profile files in a revision.
+func (e *Engine) profileFilesAt(rev string) []string {
+	names, err := e.git("ls-tree", "-r", "-z", "--name-only", rev)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, n := range strings.Split(names, "\x00") {
+		if isProfileFile(n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// mergeIncoming merges the reviewed revision into local commits profile by profile and
+// file by file (see merge3), and records the result as a merge commit.
 func (e *Engine) mergeIncoming(remote string) error {
 	base, err := e.git("merge-base", "HEAD", remote)
 	if err != nil {
 		return fmt.Errorf("no common ancestor with origin/main")
 	}
-	baseFiles, err := e.filesAt(base)
-	if err != nil {
-		return err
-	}
-	localFiles, err := e.filesAt("HEAD")
-	if err != nil {
-		return err
-	}
-	remoteFiles, err := e.filesAt(remote)
-	if err != nil {
-		return err
-	}
-	merged, conflicts := merge3(baseFiles, localFiles, remoteFiles)
-	if len(conflicts) > 0 {
-		return fmt.Errorf("conflict: both Macs changed %s\nCapture or restore on one Mac so they match, then run heron sync review again", strings.Join(conflicts, ", "))
-	}
-	if err = e.screen(merged); err != nil {
-		return err
-	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
 	}
-	b, _, err := toBundle(merged, home)
-	if err != nil {
-		return err
+	seen := map[string]bool{RepoFile: true}
+	files := []string{RepoFile}
+	for _, rev := range []string{base, "HEAD", remote} {
+		for _, f := range e.profileFilesAt(rev) {
+			if !seen[f] {
+				seen[f] = true
+				files = append(files, f)
+			}
+		}
 	}
-	data, err := encodeBundle(b)
-	if err != nil {
-		return err
+	sort.Strings(files[1:])
+	writes := map[string][]byte{}
+	var removes, conflicts []string
+	for _, file := range files {
+		b, l, r := e.show(base, file), e.show("HEAD", file), e.show(remote, file)
+		if b != nil && (l == nil && bytes.Equal(r, b) || r == nil && bytes.Equal(l, b)) && file != RepoFile {
+			removes = append(removes, file) // profile deleted on one Mac, unchanged on the other
+			continue
+		}
+		if l == nil && r == nil && file != RepoFile {
+			continue
+		}
+		baseFiles, err := e.profileAt(base, file)
+		if err != nil {
+			return err
+		}
+		localFiles, err := e.profileAt("HEAD", file)
+		if err != nil {
+			return err
+		}
+		remoteFiles, err := e.profileAt(remote, file)
+		if err != nil {
+			return err
+		}
+		merged, c := merge3(baseFiles, localFiles, remoteFiles)
+		for _, x := range c {
+			if file != RepoFile {
+				x = "profile " + profileName(file) + ": " + x
+			}
+			conflicts = append(conflicts, x)
+		}
+		if len(c) > 0 {
+			continue
+		}
+		if err = e.screen(merged); err != nil {
+			return err
+		}
+		bundle, _, err := toBundle(merged, home)
+		if err != nil {
+			return err
+		}
+		if writes[file], err = encodeBundle(bundle); err != nil {
+			return err
+		}
 	}
-	// Record both histories; the tree is set to the merged heron.json below.
+	if len(conflicts) > 0 {
+		return fmt.Errorf("conflict: both Macs changed %s\nCapture or restore on one Mac so they match, then run heron sync review again", strings.Join(conflicts, ", "))
+	}
+	// Record both histories; the tree is set to the merged profile files below.
 	if _, err = e.git("merge", "-s", "ours", "--no-commit", "--no-ff", remote); err != nil {
 		_, _ = e.git("merge", "--abort")
 		return fmt.Errorf("merge: %w", err)
 	}
-	if err = writeAtomic(filepath.Join(e.Paths.Config, RepoFile), data, 0644); err == nil {
-		_, err = e.git("add", "--", RepoFile)
+	for _, file := range files {
+		data, ok := writes[file]
+		if !ok {
+			continue
+		}
+		if err = writeAtomic(filepath.Join(e.Paths.Config, filepath.FromSlash(file)), data, 0644); err != nil {
+			break
+		}
+		if _, err = e.git("add", "--", file); err != nil {
+			break
+		}
+	}
+	for _, file := range removes {
+		if err != nil {
+			break
+		}
+		_, err = e.git("rm", "-q", "--ignore-unmatch", "--", file)
 	}
 	if err == nil {
 		host, _ := os.Hostname()
@@ -880,7 +973,7 @@ func (e *Engine) mergeIncoming(remote string) error {
 	}
 	if err != nil {
 		_, _ = e.git("merge", "--abort")
-		_, _ = e.git("checkout", "HEAD", "--", RepoFile)
+		_, _ = e.git("checkout", "HEAD", "--", ".")
 		return fmt.Errorf("merge: %w", err)
 	}
 	return nil

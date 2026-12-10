@@ -23,7 +23,7 @@ func syncCommands(root *cobra.Command, p config.Paths) {
 	}
 	s := &cobra.Command{Use: "sync", Short: "Review and sync configuration with Git", Args: cobra.NoArgs, RunE: status}
 	s.AddCommand(&cobra.Command{Use: "status", Short: "Show unpushed and incoming changes", Args: cobra.NoArgs, RunE: status})
-	var clone, remote, create string
+	var clone, remote, create, useProfile string
 	init := &cobra.Command{Use: "init", Short: "Connect this Mac to your sync repository", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		if err := syncTools(clone, remote, create); err != nil {
 			return err
@@ -32,11 +32,15 @@ func syncCommands(root *cobra.Command, p config.Paths) {
 		if err != nil {
 			return err
 		}
-		return e.Init(clone, remote, create)
+		if err = e.Init(clone, remote, create); err != nil || useProfile == "" {
+			return err
+		}
+		return e.UseProfile(useProfile)
 	}}
 	init.Flags().StringVar(&clone, "clone", "", "Clone an existing repository")
 	init.Flags().StringVar(&remote, "remote", "", "Push to an existing repository")
 	init.Flags().StringVar(&create, "create", "", "Create a private GitHub repository")
+	init.Flags().StringVar(&useProfile, "profile", "", "Use this profile on this Mac, e.g. vm (with --clone)")
 	s.AddCommand(init)
 	var yes bool
 	review := &cobra.Command{Use: "review", Short: "Review and accept changes from your other Macs", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {

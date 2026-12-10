@@ -6,7 +6,18 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
-## [0.2.3] - 2026-12-10
+## [0.3.0] - 2026-12-10
+
+### Added
+
+- **Profiles**: separate app lists and settings for different machines, such as a full Mac and a VM that needs only a few tools. Each profile is its own heron file: the default is `heron.json`, others are `profiles/<name>.json`, synced and exported like everything else.
+  - `heron profile` lists them and marks the one this Mac uses.
+  - `heron profile create vm` makes one by picking apps from your list (Space to pick, Enter to confirm), and brings their settings along. `--all` starts from everything; `--from` picks from another profile.
+  - `heron profile use vm` switches this Mac. It saves the current profile first, then rebuilds `~/.config/heron/` from the new one and backs up what it replaces. Then run `heron land` and `heron restore`.
+  - `heron sync init --clone <url> --profile vm` sets a new machine straight onto a profile.
+  - `heron export --profile vm <file>` exports a profile this Mac doesn't use; `heron import <file> --profile vm` saves a file as a profile without applying it here.
+  - `heron profile delete vm` removes a profile.
+  - Profiles are independent: changing one doesn't change the others. `heron sync review` lists changes to other profiles as LOW, and merges every profile file by file.
 
 ### Changed
 
@@ -82,8 +93,8 @@ First release.
 - **Terminal interface** with four tabs (Homebrew, Outside Homebrew, Settings, Sync) and arrow-key navigation.
 - Install with Homebrew (`themarinafoundry/tap`), `make install`, or `go install`.
 
-[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.3...HEAD
-[0.2.3]: https://github.com/themarinafoundry/heron/compare/v0.2.2...v0.2.3
+[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/themarinafoundry/heron/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/themarinafoundry/heron/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/themarinafoundry/heron/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/themarinafoundry/heron/compare/v0.1.1...v0.2.0

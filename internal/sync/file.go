@@ -372,7 +372,7 @@ func (e *Engine) pack() error {
 	if err != nil {
 		return err
 	}
-	p := filepath.Join(e.Paths.Config, RepoFile)
+	p := filepath.Join(e.Paths.Config, e.activeFile())
 	if old, err := os.ReadFile(p); err == nil && bytes.Equal(old, data) {
 		return nil
 	}
@@ -473,8 +473,9 @@ func (e *Engine) mirror(want map[string][]byte, kind string) error {
 
 // unpack expands the repository's heron.json into the folder.
 func (e *Engine) unpack(kind string) error {
-	data, err := os.ReadFile(filepath.Join(e.Paths.Config, RepoFile))
-	if os.IsNotExist(err) {
+	file := e.activeFile()
+	data, err := os.ReadFile(filepath.Join(e.Paths.Config, file))
+	if os.IsNotExist(err) && file == RepoFile {
 		return nil // a repository from before heron.json; its files are already in place
 	}
 	if err != nil {
@@ -482,7 +483,7 @@ func (e *Engine) unpack(kind string) error {
 	}
 	want, err := e.expand(data)
 	if err != nil {
-		return fmt.Errorf("%s: %w", RepoFile, err)
+		return fmt.Errorf("%s: %w", file, err)
 	}
 	return e.mirror(want, kind)
 }
@@ -524,13 +525,9 @@ func (e *Engine) Import(src string, yes bool) error {
 		return nil
 	}
 	e.preview(src, b, have, added, changed, removed)
-	if !yes {
-		fmt.Fprintf(e.Out, "Apply to %s? y/N ", e.Paths.Config)
-		answer, _ := bufio.NewReader(e.In).ReadString('\n')
-		if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
-			fmt.Fprintln(e.Out, "Nothing changed.")
-			return nil
-		}
+	if !yes && !e.confirm(fmt.Sprintf("Apply to %s (profile %s)? y/N ", e.Paths.Config, e.Profile())) {
+		fmt.Fprintln(e.Out, "Nothing changed.")
+		return nil
 	}
 	if err = e.mirror(want, "import"); err != nil {
 		return err
@@ -621,4 +618,11 @@ func writeAtomic(p string, data []byte, mode os.FileMode) error {
 		return err
 	}
 	return os.Rename(name, p)
+}
+
+func (e *Engine) confirm(prompt string) bool {
+	fmt.Fprint(e.Out, prompt)
+	answer, _ := bufio.NewReader(e.In).ReadString('\n')
+	a := strings.ToLower(strings.TrimSpace(answer))
+	return a == "y" || a == "yes"
 }

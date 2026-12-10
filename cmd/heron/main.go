@@ -445,13 +445,14 @@ func root() (*cobra.Command, error) {
 	}})
 	var force, all bool
 	var importYes bool
+	var importProfile string
 	imp := &cobra.Command{Use: "import [file]", Short: "Create the list from what is installed, or load a heron export file", Example: "  heron import                         # build heron.txt from the apps on this Mac\n  heron import ~/Desktop/heron.json    # load a file made with heron export", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) == 1 {
 			e, err := syncengine.New(p, runner, cmd.OutOrStdout(), cmd.InOrStdin())
 			if err != nil {
 				return err
 			}
-			return e.Import(args[0], importYes)
+			return e.ImportProfile(args[0], importProfile, importYes)
 		}
 		if _, e := os.Stat(p.Manifest()); e == nil && !force {
 			return fmt.Errorf("%s already exists; use --force", p.Manifest())
@@ -534,17 +535,22 @@ func root() (*cobra.Command, error) {
 		return autoSync(cmd, p, "import")
 	}}
 	imp.Flags().BoolVar(&importYes, "yes", false, "Apply an export file without asking")
+	imp.Flags().StringVar(&importProfile, "profile", "", "Save the file as this profile instead of applying it to this Mac's")
 	imp.Flags().BoolVar(&force, "force", false, "Overwrite manifest")
 	imp.Flags().BoolVar(&all, "all", false, "Import all entries")
 	root.AddCommand(imp)
-	root.AddCommand(&cobra.Command{Use: "export <file>", Short: "Write the app list and captured settings to one JSON file", Long: "Write the app list, custom settings locations and captured settings to one JSON file you can copy\nto another Mac (AirDrop, USB, email) and load there with heron import <file>. Use - for standard output.", Example: "  heron capture\n  heron export ~/Desktop/heron.json", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	var exportProfile string
+	export := &cobra.Command{Use: "export <file>", Short: "Write the app list and captured settings to one JSON file", Long: "Write the app list, custom settings locations and captured settings to one JSON file you can copy\nto another Mac (AirDrop, USB, email) and load there with heron import <file>. Use - for standard output.", Example: "  heron capture\n  heron export ~/Desktop/heron.json", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		e, err := syncengine.New(p, runner, cmd.OutOrStdout(), cmd.InOrStdin())
 		if err != nil {
 			return err
 		}
-		return e.Export(args[0])
-	}})
+		return e.ExportProfile(exportProfile, args[0])
+	}}
+	export.Flags().StringVar(&exportProfile, "profile", "", "Export this profile (default: the one this Mac uses)")
+	root.AddCommand(export)
 	settingsCommands(root, p)
 	syncCommands(root, p)
+	profileCommands(root, p)
 	return root, nil
 }
