@@ -6,6 +6,8 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-10
+
 ### Changed
 
 - **Breaking:** `heron` opens a new main screen. Profiles are on the left, with the one this Mac uses in green. Every app on this Mac is on the right, compared with the selected profile: green `[x]` is in the profile, yellow `[ ]` is not, red is in the profile but not installed here. Space marks an app to add (`[+]`) or remove (`[-]`); nothing changes until you quit, when heron asks whether to save. Saving writes the changes, then commits and pushes once. A spinner with a progress bar shows while it loads.
@@ -116,7 +118,8 @@ First release.
 - **Terminal interface** with four tabs (Homebrew, Outside Homebrew, Settings, Sync) and arrow-key navigation.
 - Install with Homebrew (`themarinafoundry/tap`), `make install`, or `go install`.
 
-[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/themarinafoundry/heron/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/themarinafoundry/heron/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/themarinafoundry/heron/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/themarinafoundry/heron/compare/v0.2.0...v0.2.1
