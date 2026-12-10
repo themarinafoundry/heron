@@ -1,7 +1,10 @@
 package brew
 
 import (
+	"errors"
 	"github.com/themarinafoundry/heron/internal/manifest"
+	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -50,5 +53,20 @@ func TestBrewfileTrustedFlags(t *testing.T) {
 	want := "tap \"mongodb/brew\", trusted: true\ntap \"stablyai/orca\"\ncask \"stablyai/orca/orca\", trusted: true\nbrew \"mongodb/brew/mongodb-community\"\ntap \"homebrew/cask\"\n"
 	if got := Brewfile(es, tr); got != want {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestRunReportsStderr(t *testing.T) {
+	_, err := ExecRunner{}.Run("git", "-C", t.TempDir(), "rev-parse", "--verify", "no-such-ref")
+	if err == nil {
+		t.Fatal("expected failure")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "fatal:") || !strings.Contains(msg, "exit status 128") {
+		t.Fatalf("stderr missing from %q", msg)
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 128 {
+		t.Fatal("exit error not unwrapped")
 	}
 }

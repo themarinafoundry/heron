@@ -6,6 +6,13 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-10
+
+### Fixed
+
+- Errors from Git, Homebrew and other commands now show what the command actually said, instead of only an exit code such as `clone: exit status 128`.
+- When cloning, fetching or pushing fails, heron explains the usual causes: an SSH key GitHub doesn't accept, a host key not yet trusted, a private repository Git isn't signed in to, or no internet connection.
+
 ## [0.2.1] - 2026-12-10
 
 ### Fixed
@@ -66,7 +73,8 @@ First release.
 - **Terminal interface** with four tabs (Homebrew, Outside Homebrew, Settings, Sync) and arrow-key navigation.
 - Install with Homebrew (`themarinafoundry/tap`), `make install`, or `go install`.
 
-[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/themarinafoundry/heron/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/themarinafoundry/heron/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/themarinafoundry/heron/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/themarinafoundry/heron/compare/v0.1.0...v0.1.1

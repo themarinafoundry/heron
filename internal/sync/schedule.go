@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"errors"
 	"fmt"
 	"github.com/themarinafoundry/heron/internal/brew"
 	"io"
@@ -53,7 +54,8 @@ func (s *Scheduler) bootout() error {
 		return nil
 	}
 	message := strings.ToLower(string(out) + " " + err.Error())
-	if exitErr, ok := err.(*exec.ExitError); ok {
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
 		message += " " + strings.ToLower(string(exitErr.Stderr))
 	}
 	if strings.Contains(message, "not loaded") || strings.Contains(message, "could not find service") || strings.Contains(message, "could not find specified service") {

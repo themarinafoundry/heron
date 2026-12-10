@@ -124,7 +124,7 @@ func (e *Engine) Init(clone, remote, create string) error {
 			return err
 		}
 		if _, err = e.Runner.Run("git", "clone", clone, e.Paths.Config); err != nil {
-			return fmt.Errorf("clone: %w", err)
+			return fmt.Errorf("clone %s: %w%s", clone, err, gitHint(err))
 		}
 		if err = e.ignore(); err != nil {
 			return err
@@ -171,7 +171,7 @@ func (e *Engine) Init(clone, remote, create string) error {
 		return e.save(e.head())
 	}
 	if err := e.push("-u", "origin", "main"); err != nil {
-		return fmt.Errorf("initial push: %w", err)
+		return fmt.Errorf("initial push: %w%s", err, gitHint(err))
 	}
 	return e.save(e.head())
 }
@@ -338,7 +338,7 @@ func (e *Engine) AutoSync(reason string) error {
 	}
 	if err := e.push(); err != nil {
 		if reason == "manual sync" {
-			return fmt.Errorf("push failed: %w", err)
+			return fmt.Errorf("push failed: %w%s", err, gitHint(err))
 		}
 		fmt.Fprintln(e.Out, "committed locally; will push on next sync")
 		return nil
@@ -350,7 +350,7 @@ func (e *Engine) fetch() error {
 		return fmt.Errorf("sync is not initialized")
 	}
 	if _, err := e.git("fetch", "origin"); err != nil {
-		return fmt.Errorf("fetch origin: %w", err)
+		return fmt.Errorf("fetch origin: %w%s", err, gitHint(err))
 	}
 	return nil
 }
@@ -884,4 +884,22 @@ func (e *Engine) mergeIncoming(remote string) error {
 		return fmt.Errorf("merge: %w", err)
 	}
 	return nil
+}
+
+// gitHint explains common Git failures and what to do about them.
+func gitHint(err error) string {
+	msg := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(msg, "permission denied (publickey)"):
+		return "\nGit couldn't sign in to GitHub over SSH. Use the HTTPS address instead (https://github.com/<owner>/<repo>.git) and heron will sign you in with the GitHub CLI, or add this Mac's SSH key to GitHub."
+	case strings.Contains(msg, "host key verification failed"):
+		return "\nThis Mac hasn't seen GitHub's SSH host key yet. Run ssh -T git@github.com once and accept it, or use the HTTPS address."
+	case strings.Contains(msg, "repository not found"), strings.Contains(msg, "does not appear to be a git repository"):
+		return "\nCheck the address. GitHub also says this about a private repository when Git isn't signed in: run gh auth login and gh auth setup-git (or answer y when heron asks), then try again."
+	case strings.Contains(msg, "could not read username"), strings.Contains(msg, "authentication failed"), strings.Contains(msg, "terminal prompts disabled"), strings.Contains(msg, "invalid username or password"):
+		return "\nGit couldn't sign in to GitHub. Run gh auth login, then gh auth setup-git, and try again."
+	case strings.Contains(msg, "could not resolve host"), strings.Contains(msg, "unable to access"):
+		return "\nCheck this Mac's internet connection and try again."
+	}
+	return ""
 }

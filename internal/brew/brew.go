@@ -2,6 +2,7 @@ package brew
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"github.com/themarinafoundry/heron/internal/manifest"
 	"os"
@@ -22,12 +23,44 @@ func env() []string {
 func (ExecRunner) Run(name string, args ...string) ([]byte, error) {
 	c := exec.Command(name, args...)
 	c.Env = env()
-	return c.Output()
+	out, err := c.Output()
+	return out, withStderr(err)
 }
 func (ExecRunner) RunContext(ctx context.Context, name string, args ...string) ([]byte, error) {
 	c := exec.CommandContext(ctx, name, args...)
 	c.Env = env()
-	return c.Output()
+	out, err := c.Output()
+	return out, withStderr(err)
+}
+
+// CommandError is a failed command with what it printed to standard error, so the reason
+// reaches the user instead of only "exit status 128".
+type CommandError struct {
+	Err    *exec.ExitError
+	Stderr string
+}
+
+func (e *CommandError) Error() string {
+	if e.Stderr == "" {
+		return e.Err.Error()
+	}
+	return e.Stderr + " (" + e.Err.Error() + ")"
+}
+func (e *CommandError) Unwrap() error { return e.Err }
+
+func withStderr(err error) error {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return err
+	}
+	var keep []string
+	for _, l := range strings.Split(strings.TrimSpace(string(exit.Stderr)), "\n") {
+		// Progress lines say nothing about the failure.
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "Cloning into ") {
+			keep = append(keep, l)
+		}
+	}
+	return &CommandError{Err: exit, Stderr: strings.Join(keep, "\n")}
 }
 func (ExecRunner) Interactive(name string, args ...string) error {
 	c := exec.Command(name, args...)

@@ -439,3 +439,19 @@ func TestSyncCommandConvertsAndPushes(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestGitHint(t *testing.T) {
+	for msg, want := range map[string]string{
+		"git@github.com: Permission denied (publickey).":                         "HTTPS address",
+		"Host key verification failed.":                                          "ssh -T git@github.com",
+		"remote: Repository not found.":                                          "gh auth setup-git",
+		"fatal: could not read Username for 'https://github.com'":                "gh auth login",
+		"fatal: unable to access 'https://github.com/x': Could not resolve host": "internet connection",
+		"something else": "",
+	} {
+		got := gitHint(fmt.Errorf("%s", msg))
+		if want == "" && got != "" || !strings.Contains(got, want) {
+			t.Errorf("%q: hint %q, want it to mention %q", msg, got, want)
+		}
+	}
+}
