@@ -279,7 +279,7 @@ func (e *Engine) UseProfile(name string) error {
 		_ = e.setProfile(current)
 		return err
 	}
-	fmt.Fprintf(e.Out, "This Mac now uses profile %s. Next: heron land, then heron restore\n", name)
+	fmt.Fprintf(e.Out, "This Mac now uses profile %s.\n", name)
 	return nil
 }
 

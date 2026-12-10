@@ -137,9 +137,12 @@ func (m SyncPane) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status, m.busy = "Pushed to GitHub.", true
 			return m, m.compare("compare")
 		case "pull":
-			m.status = "Nothing to pull."
+			// Offer even when nothing new arrived: this Mac may never have restored the
+			// profile (a new Mac, or one that switched profiles), so settings like ~/.zshrc
+			// would otherwise never reach it. land and restore skip what already matches.
+			m.status, m.offerRestore = "Nothing new on GitHub.", true
 			if v.incoming.Count > 0 {
-				m.status, m.offerRestore = "Pulled from GitHub.", true
+				m.status = "Pulled from GitHub."
 			}
 			m.busy = true
 			return m, m.compare("compare")
@@ -342,7 +345,7 @@ func (m SyncPane) View() string {
 		fmt.Fprintln(&b, m.status)
 	}
 	if m.offerRestore {
-		fmt.Fprintln(&b, "Install new apps and restore changed settings now? y/N")
+		fmt.Fprintln(&b, "Install missing apps and restore settings on this Mac? y/N")
 	}
 	if m.help {
 		fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | g/G top/bottom | r refresh | q quit\nPush captures settings first. Pull brings GitHub's changes to this Mac.")

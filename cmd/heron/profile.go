@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
+	"os"
+	"os/exec"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/themarinafoundry/heron/internal/config"
@@ -103,7 +107,11 @@ func profileCommands(root *cobra.Command, p config.Paths) {
 			if err != nil {
 				return err
 			}
-			return e.UseProfile(args[0])
+			if err := e.UseProfile(args[0]); err != nil {
+				return err
+			}
+			offerApply(cmd)
+			return nil
 		},
 	})
 	profile.AddCommand(&cobra.Command{
@@ -125,4 +133,33 @@ func profileCommands(root *cobra.Command, p config.Paths) {
 		},
 	})
 	root.AddCommand(profile)
+}
+
+// offerApply asks, in a terminal, to install the profile's apps and restore its settings
+// right away, so switching profiles also brings files like ~/.zshrc. land and restore
+// skip what already matches and restore asks y/N for each app that would change.
+func offerApply(cmd *cobra.Command) {
+	if !syncTerminal(cmd.InOrStdin()) || !syncTerminal(cmd.OutOrStdout()) {
+		fmt.Fprintln(cmd.OutOrStdout(), "Install its apps and restore its settings with heron sync, then l Pull.")
+		return
+	}
+	fmt.Fprint(cmd.OutOrStdout(), "Install missing apps and restore settings on this Mac? [y/N] ")
+	line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
+	if a := strings.TrimSpace(strings.ToLower(line)); a != "y" && a != "yes" {
+		fmt.Fprintln(cmd.OutOrStdout(), "Later: heron sync, then l Pull.")
+		return
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(cmd.ErrOrStderr(), err)
+		return
+	}
+	for _, args := range [][]string{{"land", "--all"}, {"restore"}} {
+		c := exec.Command(exe, args...)
+		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+		if err := c.Run(); err != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "heron %s: %v\n", strings.Join(args, " "), err)
+			return
+		}
+	}
 }

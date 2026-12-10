@@ -6,6 +6,10 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings such as `~/.zshrc` now reach a Mac that hasn't restored its profile yet. In `heron sync`, `l` Pull always asks "Install missing apps and restore settings on this Mac?", even when GitHub has nothing new; before, the question only appeared when new commits arrived, and settings-only items such as Zsh were never restored. `heron profile use` asks the same question after switching. Restore still shows each change and asks y/N per app, and backs up what it replaces.
+
 ## [0.2.5] - 2026-12-10
 
 ### Added

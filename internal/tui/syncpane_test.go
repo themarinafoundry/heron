@@ -119,7 +119,7 @@ func TestSyncPanePullAndRestoreCommands(t *testing.T) {
 			m, _ = paneDeliver(m, m.Init())
 			m, cmd := panePress(m, "l")
 			m, cmd = paneDeliver(m, cmd)
-			if !strings.Contains(m.View(), "Install new apps and restore changed settings now? y/N") {
+			if !strings.Contains(m.View(), "Install missing apps and restore settings on this Mac? y/N") {
 				t.Fatal(m.View())
 			}
 			m, _ = paneDeliver(m, cmd)
@@ -143,7 +143,7 @@ func TestSyncPanePullAndRestoreCommands(t *testing.T) {
 	m, _ = paneDeliver(m, m.Init())
 	m, cmd := panePress(m, "l")
 	m, _ = paneDeliver(m, cmd)
-	if m.status != "Nothing to pull." || m.offerRestore {
+	if m.status != "Nothing new on GitHub." || !m.offerRestore {
 		t.Fatal(m)
 	}
 }
