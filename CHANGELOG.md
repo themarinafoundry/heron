@@ -6,6 +6,8 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-10
+
 ### Changed
 
 - **Breaking:** when a settings file such as `~/.zshrc` holds a key, token or password, `heron capture` (and Push in `heron sync`, which captures first) now stops with an error. It lists the file, line and kind of secret, with the value hidden, and saves nothing. Move those lines to a file heron doesn't sync, such as `~/.zshrc.local`, source it from the original, and capture again. The earlier option to save the file without those lines is gone, and so are its `# heron: secret left out` comments.
@@ -140,7 +142,8 @@ First release.
 - **Terminal interface** with four tabs (Homebrew, Outside Homebrew, Settings, Sync) and arrow-key navigation.
 - Install with Homebrew (`themarinafoundry/tap`), `make install`, or `go install`.
 
-[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/themarinafoundry/heron/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/themarinafoundry/heron/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/themarinafoundry/heron/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/themarinafoundry/heron/compare/v0.2.2...v0.2.3
