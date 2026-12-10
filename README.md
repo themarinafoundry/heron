@@ -97,6 +97,7 @@ Or without Git: `heron export --profile vm ~/Desktop/vm.json`, then `heron impor
 
 - **Add or remove an app:** `heron catch cask zed` / `heron release zed`
 - **Install one app from the list:** `heron land ghostty`. heron then offers to restore its saved settings.
+- **Install another profile's apps without switching to it:** `heron land --profile vm`
 - **Uninstall an app:** `heron uninstall ghostty`. heron asks first, and asks again whether to take it off the list too.
 - **Save settings again after changing them:** `heron capture`
 - **Bring in changes from your other Macs:** `heron sync review`, then `heron land` and `heron restore`

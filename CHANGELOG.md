@@ -19,6 +19,7 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
   - `heron profile delete vm` removes a profile.
   - Profiles are independent: changing one doesn't change the others. `heron sync review` lists changes to other profiles as LOW, and merges every profile file by file.
 - `heron land ghostty zed` installs just the named apps (and the taps they come from). Names match the full name, the part after the last `/`, or an App Store app's name.
+- `heron land --profile vm` installs from another profile's list without switching this Mac to it. Settings still restore from the profile this Mac uses; heron says how to switch to restore the other profile's settings.
 - After installing, `heron land` offers to restore the saved settings of the apps it installed. It shows what would change and asks for each app.
 - `heron uninstall <app>...` uninstalls apps in your list from this Mac, after asking. Casks are removed without `--zap`, so the app's own files stay; `+service` formulae are stopped first; taps are untapped. For App Store apps, VS Code extensions and npm, Cargo, uv and Go tools, heron says the command to use instead. It then asks whether to take the apps off `heron.txt` too (`--release` does that without asking, `--keep` keeps them). Captured settings stay in the repository.
 - `u` in the terminal interface's Homebrew tab uninstalls the selected (or highlighted) installed apps, after asking.

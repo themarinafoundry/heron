@@ -1,9 +1,11 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/themarinafoundry/heron/internal/config"
 	"github.com/themarinafoundry/heron/internal/manifest"
 	"github.com/themarinafoundry/heron/internal/status"
 )
@@ -51,5 +53,36 @@ func TestToInstall(t *testing.T) {
 	want := "tap b/new  · tap|cask zed|brew b/new/tool  · tap not trusted yet|vscode golang.go  · not checked; Homebrew skips it if installed"
 	if strings.Join(got, "|") != want {
 		t.Fatalf("got %q", strings.Join(got, "|"))
+	}
+}
+
+func TestProfileEntries(t *testing.T) {
+	conf, state := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	p := config.Paths{Config: conf, State: state}
+	machine := strings.TrimSuffix(filepath.Base(p.Machine()), ".txt")
+	commandFile(t, p.Manifest(), "cask ghostty\ncask zed\n")
+	commandFile(t, filepath.Join(conf, "profiles/vm.json"), `{"heron":1,"apps":["cask zed","brew jq","brew work-tool @work"],"machines":{"`+machine+`":["brew htop"],"other-mac":["brew btop"]}}`)
+
+	es, other, err := profileEntries(p, "vm")
+	if err != nil || !other {
+		t.Fatal(other, err)
+	}
+	var names []string
+	for _, x := range es {
+		names = append(names, x.Name)
+	}
+	if strings.Join(names, ",") != "zed,jq,htop" {
+		t.Fatalf("vm: %v", names)
+	}
+	// The profile this Mac uses comes from the folder.
+	for _, name := range []string{"", "default"} {
+		es, other, err = profileEntries(p, name)
+		if err != nil || other || len(es) != 2 || es[0].Name != "ghostty" {
+			t.Fatalf("%q: %v %v %v", name, es, other, err)
+		}
+	}
+	if _, _, err = profileEntries(p, "missing"); err == nil || !strings.Contains(err.Error(), "no profile") {
+		t.Fatal(err)
 	}
 }

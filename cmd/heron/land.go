@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"github.com/themarinafoundry/heron/internal/config"
 	"github.com/themarinafoundry/heron/internal/manifest"
 	"github.com/themarinafoundry/heron/internal/status"
+	syncengine "github.com/themarinafoundry/heron/internal/sync"
 	"github.com/themarinafoundry/heron/internal/tui"
 	"github.com/themarinafoundry/heron/internal/ui"
 	"github.com/themarinafoundry/heron/recipes"
@@ -26,6 +28,42 @@ var interactive = func() bool {
 		}
 	}
 	return true
+}
+
+// profileEntries is entries(p) for another profile: its app list and this Mac's machine
+// list in it, filtered by this Mac's tags. other is false when name is the profile this
+// Mac already uses (or empty), whose folder is read as usual.
+func profileEntries(p config.Paths, name string) (es []manifest.Entry, other bool, err error) {
+	if name == "" {
+		es, err = entries(p)
+		return es, false, err
+	}
+	e, err := syncengine.New(p, runner, io.Discard, strings.NewReader(""))
+	if err != nil {
+		return nil, false, err
+	}
+	if name == e.Profile() {
+		es, err = entries(p)
+		return es, false, err
+	}
+	machine := strings.TrimSuffix(filepath.Base(p.Machine()), ".txt")
+	apps, local, err := e.ProfileLists(name, machine)
+	if err != nil {
+		return nil, false, err
+	}
+	a, err := manifest.Parse(strings.NewReader(strings.Join(apps, "\n")), "profile "+name)
+	if err != nil {
+		return nil, false, err
+	}
+	b, err := manifest.Parse(strings.NewReader(strings.Join(local, "\n")), "profile "+name+" machines/"+machine+".txt")
+	if err != nil {
+		return nil, false, err
+	}
+	tags, err := config.Lines(filepath.Join(p.State, "tags"))
+	if err != nil {
+		return nil, false, err
+	}
+	return manifest.Effective(append(a, b...), tags), true, nil
 }
 
 // pickEntries returns the list entries the names refer to. A name matches an entry's full

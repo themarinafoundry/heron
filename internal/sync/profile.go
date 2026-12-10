@@ -274,6 +274,20 @@ func (e *Engine) UseProfile(name string) error {
 	return nil
 }
 
+// ProfileLists returns a profile's app list and the machine list it keeps for machine,
+// as heron.txt lines. The profile this Mac uses is current in the folder, so callers read
+// that one from there instead.
+func (e *Engine) ProfileLists(name, machine string) (apps, local []string, err error) {
+	if err := validProfile(name); err != nil {
+		return nil, nil, err
+	}
+	b, err := e.readProfile(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	return b.Apps, b.Machines[machine], nil
+}
+
 // DeleteProfile removes a profile file. The default and active profiles can't be deleted.
 func (e *Engine) DeleteProfile(name string) error {
 	switch {

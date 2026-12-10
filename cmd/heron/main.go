@@ -270,6 +270,7 @@ func root() (*cobra.Command, error) {
 	root.AddCommand(plan)
 	var only string
 	var dry, landAll bool
+	var landProfile string
 	apply := &cobra.Command{Use: "land [app...]", Aliases: []string{"apply"}, Short: "Install apps from the list on this Mac", Long: "Install apps from the list. With no arguments heron shows what is not installed yet and lets you\n" + "choose; --all installs everything without asking. Name apps to install just those. Afterwards heron\n" + "offers to restore the saved settings of what it installed.", Example: "  heron land            # choose from what is missing\n  heron land --all      # install everything\n  heron land ghostty    # just Ghostty, then offer its settings", RunE: func(cmd *cobra.Command, args []string) error {
 		if only != "" && only != "brew" && only != "adopt" {
 			return fmt.Errorf("--only must be brew or adopt")
@@ -277,15 +278,22 @@ func root() (*cobra.Command, error) {
 		if landAll && len(args) > 0 {
 			return fmt.Errorf("use --all or app names, not both")
 		}
-		es, e := entries(p)
+		all, otherProfile, e := profileEntries(p, landProfile)
 		if e != nil {
 			return e
 		}
+		if otherProfile {
+			fmt.Println(ui.Dim("Installing from profile " + landProfile + "'s list. This Mac keeps its current profile."))
+		}
+		es := all
 		if len(args) > 0 {
-			if es, e = pickEntries(es, args); e != nil {
+			if es, e = pickEntries(all, args); e != nil {
+				if otherProfile {
+					return fmt.Errorf("profile %s: %w", landProfile, e)
+				}
 				return e
 			}
-			es = brew.WithTaps(es, func() []manifest.Entry { all, _ := entries(p); return all }())
+			es = brew.WithTaps(es, all)
 		}
 		bin, e := brew.Find()
 		if e != nil {
@@ -461,11 +469,18 @@ func root() (*cobra.Command, error) {
 			}
 		}
 		if only != "adopt" && !dry {
-			offerRestore(cmd, p, landed)
+			if otherProfile {
+				if len(landed) > 0 {
+					fmt.Println(ui.Dim("Settings restore from the profile this Mac uses. To use " + landProfile + "'s settings: heron profile use " + landProfile + ", then heron restore"))
+				}
+			} else {
+				offerRestore(cmd, p, landed)
+			}
 		}
 		return nil
 	}}
 	apply.Flags().BoolVar(&landAll, "all", false, "Install everything in the list without choosing")
+	apply.Flags().StringVar(&landProfile, "profile", "", "Install from another profile's list without switching this Mac to it")
 	apply.Flags().StringVar(&only, "only", "", "brew or adopt")
 	apply.Flags().BoolVar(&dry, "dry-run", false, "Print plan only")
 	root.AddCommand(apply)
