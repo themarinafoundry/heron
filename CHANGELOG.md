@@ -6,6 +6,10 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+### Fixed
+
+- `heron capture` now says when it leaves out a whole file because it contains a secret, such as an API key in `~/.zshrc`, and how to keep that line out of synced files. Before, the file was skipped without a word.
+
 ## [0.2.3] - 2026-12-10
 
 ### Added

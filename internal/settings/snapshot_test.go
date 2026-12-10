@@ -127,3 +127,25 @@ func TestJSONCVerbatimAndDiff(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestSnapshotWarnsAboutFileWithSecret(t *testing.T) {
+	home, config := t.TempDir(), t.TempDir()
+	pol, _ := policy.New(home)
+	e := Engine{Home: home, Config: config, Policy: pol, Runner: captureRunner{}}
+	if err := os.WriteFile(filepath.Join(home, ".zshrc"), []byte("export PATH=$HOME/bin:$PATH\nexport ANTHROPIC_API_KEY=sk-ant-api03-abcdefghijklmnopqrstuvwxyz\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r := recipes.Recipe{Cask: "zsh", System: true, Files: []recipes.File{{Path: "~/.zshrc"}}}
+	snap, warnings, err := e.Snapshot(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range snap.Sections {
+		if len(s.Data) > 0 {
+			t.Fatalf("saved %s", s.Source)
+		}
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "~/.zshrc not saved") || !strings.Contains(warnings[0], "Anthropic key") || strings.Contains(warnings[0], "sk-ant") {
+		t.Fatalf("warnings %q", warnings)
+	}
+}
