@@ -8,7 +8,7 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ### Changed
 
-- In `heron sync`, `l` Pull now offers only "Restore settings on this Mac?". It no longer installs missing apps; install apps from the `heron` main screen. Restore still shows each change, asks y/N per app and backs up what it replaces.
+- In `heron sync`, `l` Pull now offers only "Restore settings from profile NAME on this Mac?", naming the profile this Mac uses. It no longer installs missing apps; install apps from the `heron` main screen. Restore still shows each change, asks y/N per app and backs up what it replaces.
 
 ## [0.2.6] - 2026-12-10
 

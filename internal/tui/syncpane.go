@@ -21,6 +21,7 @@ type syncPaneEngine interface {
 	Compare() (syncengine.Comparison, error)
 	Push() error
 	Pull() (syncengine.Incoming, error)
+	Profile() string
 }
 
 type syncPaneMsg struct {
@@ -343,7 +344,7 @@ func (m SyncPane) View() string {
 		fmt.Fprintln(&b, m.status)
 	}
 	if m.offerRestore {
-		fmt.Fprintln(&b, "Restore settings on this Mac? y/N")
+		fmt.Fprintf(&b, "Restore settings from profile %s on this Mac? y/N\n", m.engine.Profile())
 	}
 	if m.help {
 		fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | g/G top/bottom | r refresh | q quit\nPush captures settings first. Pull brings GitHub's changes to this Mac.")

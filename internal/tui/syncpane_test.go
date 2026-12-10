@@ -28,6 +28,7 @@ func (f *paneFake) Ready() bool                             { return f.ready }
 func (f *paneFake) Compare() (syncengine.Comparison, error) { return f.comparison, f.err }
 func (f *paneFake) Push() error                             { f.pushes++; return f.err }
 func (f *paneFake) Pull() (syncengine.Incoming, error)      { f.pulls++; return f.incoming, f.err }
+func (f *paneFake) Profile() string                         { return "custom-vm" }
 func paneFixture() (SyncPane, *paneFake, *[][]string, *[][]string) {
 	f := &paneFake{ready: true, comparison: syncengine.Comparison{Initialized: true}}
 	argv, env := new([][]string), new([][]string)
@@ -119,7 +120,7 @@ func TestSyncPanePullAndRestoreCommands(t *testing.T) {
 			m, _ = paneDeliver(m, m.Init())
 			m, cmd := panePress(m, "l")
 			m, cmd = paneDeliver(m, cmd)
-			if !strings.Contains(m.View(), "Restore settings on this Mac? y/N") {
+			if !strings.Contains(m.View(), "Restore settings from profile custom-vm on this Mac? y/N") {
 				t.Fatal(m.View())
 			}
 			m, _ = paneDeliver(m, cmd)
