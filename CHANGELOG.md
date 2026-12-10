@@ -6,7 +6,7 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-10
+## [0.2.3] - 2026-12-10
 
 ### Added
 
@@ -26,7 +26,7 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ### Changed
 
-- **Breaking:** `heron land` lets you choose what to install. It lists the apps that aren't installed yet, all picked, and installs what you leave picked when you press Enter (Esc installs nothing). `heron land --all` installs everything without asking; use it in scripts, where there's no terminal to choose in.
+- `heron land` lets you choose what to install. It lists the apps that aren't installed yet, all picked, and installs what you leave picked when you press Enter (Esc installs nothing). `heron land --all` installs everything without asking; use it in scripts, where there's no terminal to choose in.
 - `heron land` no longer stops when a third-party tap isn't trusted on this Mac. It lists each untrusted tap with what needs it and a link to its source, and asks about each one: `y` trusts it, `n` skips it, `a` trusts all the rest, `q` stops asking. It runs `brew trust --tap` for the ones you accept, installs everything else, and lists what it left out. `heron land --dry-run` names the taps that still need trusting.
 - `heron trust <tap>` shows the tap's source before asking.
 - `heron land` shows progress: what it's checking, which apps it will install and how many are already there, then Homebrew's own download and install progress (`brew bundle --verbose`). Installing from the terminal interface shows Homebrew's progress too.
@@ -99,8 +99,8 @@ First release.
 - **Terminal interface** with four tabs (Homebrew, Outside Homebrew, Settings, Sync) and arrow-key navigation.
 - Install with Homebrew (`themarinafoundry/tap`), `make install`, or `go install`.
 
-[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.3.0...HEAD
-[0.3.0]: https://github.com/themarinafoundry/heron/compare/v0.2.2...v0.3.0
+[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/themarinafoundry/heron/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/themarinafoundry/heron/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/themarinafoundry/heron/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/themarinafoundry/heron/compare/v0.1.1...v0.2.0
