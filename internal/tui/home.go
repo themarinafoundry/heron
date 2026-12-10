@@ -430,14 +430,15 @@ func (m Home) View() string {
 		l, r := "", ""
 		if i := ps + n; i < len(m.profiles) {
 			p := m.profiles[i]
-			prefix := "  "
-			if p.Name == m.active {
-				prefix = "● "
-			}
+			// Cursor and active-profile dot get their own columns, like "> [x]" on the right.
+			cursor, dot := "  ", "  "
 			if i == m.profile {
-				prefix = ">" + strings.TrimPrefix(prefix, " ")
+				cursor = "> "
 			}
-			l = fit(prefix+p.Name, left)
+			if p.Name == m.active {
+				dot = "● "
+			}
+			l = fit(cursor+dot+p.Name, left)
 			if p.Name == m.active {
 				l = homeRowStyle(homeInProfile).Bold(true).Render(l)
 			}

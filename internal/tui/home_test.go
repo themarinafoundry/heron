@@ -257,3 +257,12 @@ func TestHomeFilterAndLayout(t *testing.T) {
 		t.Fatal("cursor did not scroll", m.View())
 	}
 }
+
+func TestHomeProfileColumnsAlign(t *testing.T) {
+	m := homeFixture(t)
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	view := next.(Home).View()
+	if !strings.Contains(view, "> ● default") || !strings.Contains(view, "    vm") {
+		t.Fatal(view)
+	}
+}
