@@ -6,6 +6,8 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-10
+
 ### Added
 
 - The `heron` main screen lists settings-only items, such as Zsh, which comes with macOS, as `zsh (settings only)`: green when the profile carries its saved settings, yellow when it doesn't. Marking and saving adds or removes those settings for that profile. For the profile this Mac uses they are read from this Mac; for others they are copied from a profile that has them.
@@ -127,7 +129,8 @@ First release.
 - **Terminal interface** with four tabs (Homebrew, Outside Homebrew, Settings, Sync) and arrow-key navigation.
 - Install with Homebrew (`themarinafoundry/tap`), `make install`, or `go install`.
 
-[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/themarinafoundry/heron/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/themarinafoundry/heron/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/themarinafoundry/heron/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/themarinafoundry/heron/compare/v0.2.1...v0.2.2
