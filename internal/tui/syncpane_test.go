@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 	syncengine "github.com/themarinafoundry/heron/internal/sync"
 )
@@ -37,8 +39,25 @@ func paneFixture() (SyncPane, *paneFake, *[][]string, *[][]string) {
 	}
 	return m, f, argv, env
 }
+
+// paneDeliver runs cmd and delivers its message, unwrapping batches and skipping the
+// spinner's ticks, which only animate the loader.
 func paneDeliver(m SyncPane, cmd tea.Cmd) (SyncPane, tea.Cmd) {
-	v, c := m.Update(cmd())
+	msg := cmd()
+	if batch, ok := msg.(tea.BatchMsg); ok {
+		msg = nil
+		for _, c := range batch {
+			if c == nil {
+				continue
+			}
+			if got := c(); got != nil {
+				if _, tick := got.(spinner.TickMsg); !tick {
+					msg = got
+				}
+			}
+		}
+	}
+	v, c := m.Update(msg)
 	return v.(SyncPane), c
 }
 func panePress(m SyncPane, k string) (SyncPane, tea.Cmd) {
@@ -135,7 +154,7 @@ func TestSyncPaneSetupCommands(t *testing.T) {
 			m, f, argv, _ := paneFixture()
 			m.setup = true
 			f.ready = false
-			if m.Init() != nil || !strings.Contains(m.View(), "Connect heron to a private GitHub repository") {
+			if !strings.Contains(m.View(), "Connect heron to a private GitHub repository") {
 				t.Fatal(m.View())
 			}
 			m, _ = panePress(m, tt.key)
@@ -242,5 +261,24 @@ func TestSyncPaneKeepsSubprocessGitHint(t *testing.T) {
 	m = v.(SyncPane)
 	if m.err == nil || !strings.Contains(m.View(), "Run gh auth login") {
 		t.Fatal(m.View())
+	}
+}
+
+func TestSyncPaneLoaderIsACircleWithoutText(t *testing.T) {
+	m, _, _, _ := paneFixture()
+	m.spin, m.busy = newLoader(), true
+	m.status = "Fetching GitHub…"
+	view := ansi.Strip(m.View())
+	if !strings.ContainsAny(view, "◜◠◝◞◡◟") {
+		t.Fatal("no circle", view)
+	}
+	for _, text := range []string{"Fetching", "…", "local commit(s)"} {
+		if strings.Contains(view, text) {
+			t.Fatalf("%q shown while loading:\n%s", text, view)
+		}
+	}
+	m, _ = paneDeliver(m, m.Init())
+	if m.busy || strings.ContainsAny(ansi.Strip(m.View()), "◜◠◝◞◡◟") {
+		t.Fatal("circle still shown after loading")
 	}
 }

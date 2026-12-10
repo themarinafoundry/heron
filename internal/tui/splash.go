@@ -3,9 +3,18 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/lipgloss"
 )
+
+// circle is the one loader heron uses on every screen: a quarter arc going round.
+var circle = spinner.Spinner{Frames: []string{"◜", "◠", "◝", "◞", "◡", "◟"}, FPS: time.Second / 10}
+
+func newLoader() spinner.Model {
+	return spinner.New(spinner.WithSpinner(circle), spinner.WithStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("6"))))
+}
 
 // progressBar draws done of total steps, with the running step half filled.
 func progressBar(done, total, width int) string {

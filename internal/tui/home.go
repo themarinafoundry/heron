@@ -160,7 +160,7 @@ type Home struct {
 }
 
 func NewHome(data HomeData) Home {
-	m := Home{data: data, width: 80, height: 24, pending: map[string]homePending{}, spin: spinner.New(spinner.WithSpinner(spinner.Dot)), started: time.Now()}
+	m := Home{data: data, width: 80, height: 24, pending: map[string]homePending{}, spin: newLoader(), started: time.Now()}
 	m.steps = []homeStep{
 		{"Reading profiles", func(r *homeLoaded) error {
 			r.active = "default"

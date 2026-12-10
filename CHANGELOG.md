@@ -6,6 +6,10 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+### Changed
+
+- `heron sync` shows a circular loader, with no text, while it fetches, pushes or pulls; the commit counts appear once it has loaded. The `heron` main screen uses the same circular loader.
+
 ## [0.2.4] - 2026-12-10
 
 ### Changed

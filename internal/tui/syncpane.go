@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/charmbracelet/bubbles/spinner"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -43,6 +44,7 @@ type SyncPane struct {
 	comparison                              syncengine.Comparison
 	width, height, scroll                   int
 	setup, busy, loaded, help, offerRestore bool
+	spin                                    spinner.Model // shown, without text, while busy
 	inputKind                               string
 	input                                   textinput.Model
 	status                                  string
@@ -56,7 +58,7 @@ func NewSyncPane(e *syncengine.Engine, executable string) SyncPane {
 	quiet.Out = io.Discard
 	initialized := e.Ready()
 	return SyncPane{engine: &quiet, executable: executable, config: e.Paths.Config, state: e.Paths.State,
-		execProcess: tea.ExecProcess, width: 80, height: 24, setup: !initialized, busy: initialized}
+		execProcess: tea.ExecProcess, width: 80, height: 24, setup: !initialized, busy: initialized, spin: newLoader()}
 }
 
 // RunSyncPane opens the pane and restores the terminal when it closes.
@@ -71,9 +73,9 @@ func RunSyncPane(e *syncengine.Engine) error {
 
 func (m SyncPane) Init() tea.Cmd {
 	if m.setup {
-		return nil
+		return m.spin.Tick
 	}
-	return m.compare("compare")
+	return tea.Batch(m.spin.Tick, m.compare("compare"))
 }
 
 func (m SyncPane) compare(kind string) tea.Cmd {
@@ -100,6 +102,11 @@ func (m SyncPane) process(kind string, args ...string) tea.Cmd {
 
 func (m SyncPane) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
+	case spinner.TickMsg:
+		// The spinner keeps turning; View shows it only while busy.
+		var cmd tea.Cmd
+		m.spin, cmd = m.spin.Update(v)
+		return m, cmd
 	case tea.WindowSizeMsg:
 		m.width, m.height = v.Width, v.Height
 		m.scroll = min(m.scroll, max(0, len(m.diffLines())-m.pageSize()))
@@ -308,19 +315,17 @@ func (m SyncPane) View() string {
 			fmt.Fprintln(&b, "\n"+label+"\n"+m.input.View())
 		}
 	} else {
-		hosts := strings.Join(m.comparison.Hosts, ", ")
-		if hosts == "" {
-			hosts = "GitHub"
-		}
-		fmt.Fprintf(&b, "%d local commit(s) to push, %d incoming commit(s) from %s\n", m.comparison.Unpushed, m.comparison.Incoming, hosts)
-		fmt.Fprintln(&b, "+ only on this Mac   - only on GitHub")
-		fmt.Fprintln(&b)
 		lines := m.diffLines()
-		if !m.loaded {
-			if m.err == nil {
-				fmt.Fprintln(&b, "Fetching GitHub…")
+		if m.loaded {
+			hosts := strings.Join(m.comparison.Hosts, ", ")
+			if hosts == "" {
+				hosts = "GitHub"
 			}
-		} else if len(lines) == 0 {
+			fmt.Fprintf(&b, "%d local commit(s) to push, %d incoming commit(s) from %s\n", m.comparison.Unpushed, m.comparison.Incoming, hosts)
+			fmt.Fprintln(&b, "+ only on this Mac   - only on GitHub")
+		}
+		fmt.Fprintln(&b)
+		if m.loaded && len(lines) == 0 {
 			fmt.Fprintln(&b, "This Mac and GitHub match.")
 		}
 		start := min(m.scroll, max(0, len(lines)-m.pageSize()))
@@ -328,9 +333,12 @@ func (m SyncPane) View() string {
 			fmt.Fprintln(&b, syncPaneLine(ansi.Truncate(line, max(1, m.width), "…")))
 		}
 	}
-	if m.err != nil {
+	switch {
+	case m.err != nil:
 		fmt.Fprintln(&b, lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Render(m.err.Error()))
-	} else {
+	case m.busy:
+		fmt.Fprintln(&b, m.spin.View()) // the loader is the circle alone, no text
+	default:
 		fmt.Fprintln(&b, m.status)
 	}
 	if m.offerRestore {
