@@ -159,7 +159,7 @@ func TestUninstallCompletion(t *testing.T) {
 			if !errors.Is(m.err, tt.msg.err) {
 				t.Fatalf("error = %v, want %v", m.err, tt.msg.err)
 			}
-			if tt.msg.err == nil && (!strings.Contains(m.View(), "Uninstalled. They stay in heron.txt; remove with heron release <name>") || !strings.Contains(m.notice, "npm prettier")) {
+			if tt.msg.err == nil && (!strings.Contains(m.View(), "Uninstalled. They stay in heron.txt; remove them in heron with Space") || !strings.Contains(m.notice, "npm prettier")) {
 				t.Fatal(m.View())
 			}
 		})

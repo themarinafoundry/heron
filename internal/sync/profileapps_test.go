@@ -2,6 +2,7 @@ package sync
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -65,5 +66,46 @@ func TestEditProfileAppsThenAutoSync(t *testing.T) {
 	}
 	if e.head() == before || gitTest(t, "--git-dir", bare, "rev-parse", "main") != e.head() {
 		t.Fatal("AutoSync did not commit and push the edit")
+	}
+}
+
+func TestSettingsOnlyCopyAndDrop(t *testing.T) {
+	_, e, _ := setup(t)
+	profileFixture(t, e)
+	// vm starts with zed's app line but no settings at all.
+	if err := e.CreateProfile("vm", "default", nil); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := e.SettingsOnly("default")
+	if err != nil || strings.Join(ids, ",") != "zsh" {
+		t.Fatalf("default: %v %v", ids, err) // zed has an app line, zsh does not
+	}
+	if ids, _ = e.SettingsOnly("vm"); len(ids) != 0 {
+		t.Fatal("vm", ids)
+	}
+	if err = e.CopySettings("vm", "zsh"); err != nil {
+		t.Fatal(err)
+	}
+	b := profileReadBundle(t, e, "vm")
+	if len(b.Settings["zsh"]) != 1 || b.Settings["zsh"][0].Content != "setopt auto_cd\n" {
+		t.Fatalf("copied %+v", b.Settings["zsh"])
+	}
+	if ids, _ = e.SettingsOnly("vm"); strings.Join(ids, ",") != "zsh" {
+		t.Fatal("vm after copy", ids)
+	}
+	if err = e.CopySettings("vm", "nothing-here"); err == nil {
+		t.Fatal("copied settings no profile has")
+	}
+	if err = e.CopySettings("default", "zsh"); err == nil {
+		t.Fatal("copied into the active profile")
+	}
+	if err = e.DropSettings("vm", "zsh"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := profileReadBundle(t, e, "vm").Settings["zsh"]; ok {
+		t.Fatal("drop")
+	}
+	if err = e.DropSettings("default", "zsh"); err == nil {
+		t.Fatal("dropped from the active profile")
 	}
 }

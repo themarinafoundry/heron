@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/themarinafoundry/heron/internal/manifest"
 )
 
@@ -191,18 +192,18 @@ func TestHomeSaveFailureKeepsScreen(t *testing.T) {
 	}
 }
 
-func TestHomeLoadShowsProgress(t *testing.T) {
+func TestHomeLoadShowsOnlyTheCircle(t *testing.T) {
 	m := NewHome(HomeData{})
-	if v := m.View(); !strings.Contains(v, "Reading profiles… 1/3") {
-		t.Fatal(v)
+	if v := strings.TrimSpace(ansi.Strip(m.View())); len([]rune(v)) != 1 || !strings.ContainsAny(v, "◜◠◝◞◡◟") {
+		t.Fatalf("%q", v)
 	}
 	next, cmd := m.Update(m.runStep(0, homeLoaded{})())
 	m = next.(Home)
-	if cmd == nil || !strings.Contains(m.View(), "Looking at Homebrew and /Applications… 2/3") {
-		t.Fatal(m.View())
+	if cmd == nil || !m.loading() {
+		t.Fatal("stopped after the first step")
 	}
 	m, _ = runCmd(t, m, cmd)
-	if m.busy != "" || len(m.profiles) != 1 || m.profileName() != "default" {
+	if m.busy != "" || m.loading() || len(m.profiles) != 1 || m.profileName() != "default" {
 		t.Fatal(m.busy, m.profiles)
 	}
 }

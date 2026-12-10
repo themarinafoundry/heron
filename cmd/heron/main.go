@@ -150,36 +150,6 @@ func root() (*cobra.Command, error) {
 	}}
 	sc.Flags().BoolVar(&scanJSON, "json", false, "Output JSON")
 	root.AddCommand(sc)
-	root.AddCommand(&cobra.Command{Use: "catch <kind> <name> [flags]", Aliases: []string{"add"}, Short: "Add an app to the list", Example: "  heron catch cask zed +settings\n  heron catch brew redis +service\n  heron catch mas 497799835 Xcode", DisableFlagParsing: true, Args: func(cmd *cobra.Command, args []string) error {
-		if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
-			return nil // flag parsing is off so "+settings" passes through; handle help by hand
-		}
-		return cobra.MinimumNArgs(2)(cmd, args)
-	}, RunE: func(cmd *cobra.Command, args []string) error {
-		if len(args) == 1 {
-			return cmd.Help()
-		}
-		x, e := manifest.ParseLine(strings.Join(args, " "))
-		if e != nil {
-			return e
-		}
-		if e = manifest.Add(p.Manifest(), x); e != nil {
-			return e
-		}
-		return autoSync(cmd, p, "add")
-	}})
-	root.AddCommand(&cobra.Command{Use: "release [kind] <name>", Aliases: []string{"remove"}, Short: "Remove an app from the list", Args: cobra.RangeArgs(1, 2), RunE: func(cmd *cobra.Command, args []string) error {
-		if len(args) == 2 {
-			if err := manifest.Remove(p.Manifest(), args[1], args[0]); err != nil {
-				return err
-			}
-			return autoSync(cmd, p, "remove")
-		}
-		if err := manifest.Remove(p.Manifest(), args[0]); err != nil {
-			return err
-		}
-		return autoSync(cmd, p, "remove")
-	}})
 	root.AddCommand(&cobra.Command{Use: "trust <tap>", Short: "Trust a third-party Homebrew tap on this Mac", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		bin, err := brew.Find()
 		if err != nil {

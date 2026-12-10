@@ -416,7 +416,7 @@ func (m Home) loading() bool { return m.step < len(m.steps) && m.err == nil }
 
 func (m Home) View() string {
 	if m.loading() {
-		return loaderView(m.spin.View(), m.width, m.height, m.step, len(m.steps), m.steps[m.step].label, int(time.Since(m.started).Seconds()))
+		return loaderView(m.spin.View(), m.width, m.height)
 	}
 	width := max(1, m.width)
 	fit := func(s string, w int) string { return ansi.Truncate(s, max(1, w), "…") }
@@ -472,8 +472,11 @@ func (m Home) View() string {
 				prefix = "> "
 			}
 			text := manifest.Format(row.entry)
-			if row.entry.Kind == "app" {
+			switch row.entry.Kind {
+			case "app":
 				text = filepath.Base(row.entry.Name) + " (" + row.entry.AppName + ")"
+			case "settings":
+				text = row.entry.Name + " (settings only)"
 			}
 			r = homeRowStyle(row.state).Bold(i == m.cursor && m.pane == 1).Render(fit(prefix+check+" "+text, right))
 		} else if n == 0 && len(rows) == 0 {

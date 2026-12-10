@@ -306,7 +306,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.selected = map[string]bool{}
 		m.err = v.err
 		if v.err == nil {
-			m.notice = strings.TrimSpace("Uninstalled. They stay in heron.txt; remove with heron release <name>. " + m.notice)
+			m.notice = strings.TrimSpace("Uninstalled. They stay in heron.txt; remove them in heron with Space. " + m.notice)
 		}
 		load := m.load()
 		return m, func() tea.Msg {

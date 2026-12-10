@@ -6,9 +6,14 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+### Added
+
+- The `heron` main screen lists settings-only items, such as Zsh, which comes with macOS, as `zsh (settings only)`: green when the profile carries its saved settings, yellow when it doesn't. Marking and saving adds or removes those settings for that profile. For the profile this Mac uses they are read from this Mac; for others they are copied from a profile that has them.
+
 ### Changed
 
-- `heron sync` shows a circular loader, with no text, while it fetches, pushes or pulls; the commit counts appear once it has loaded. The `heron` main screen uses the same circular loader.
+- **Breaking:** `heron catch` (`heron add`) and `heron release` (`heron remove`) are gone. Add and remove apps in `heron` with Space.
+- `heron sync` and the `heron` main screen show a circular loader on its own, with no text or progress bar, while they work. In `heron sync` the commit counts appear once it has loaded.
 
 ## [0.2.4] - 2026-12-10
 

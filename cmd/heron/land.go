@@ -90,7 +90,7 @@ func pickEntries(es []manifest.Entry, names []string) ([]manifest.Entry, error) 
 		}
 	}
 	if len(unknown) > 0 {
-		return nil, fmt.Errorf("not in your app list: %s\nAdd one with: heron catch <kind> <name>", strings.Join(unknown, ", "))
+		return nil, fmt.Errorf("not in your app list: %s\nAdd apps in heron: run heron, then press Space on the app", strings.Join(unknown, ", "))
 	}
 	return out, nil
 }
@@ -294,7 +294,7 @@ func uninstallCommand(root *cobra.Command, p config.Paths) {
 				drop = brew.Confirm("Also remove them from heron.txt so heron land doesn't install them again?")
 			}
 			if !drop {
-				fmt.Println(ui.Dim("They stay in heron.txt. Remove one later with: heron release <name>"))
+				fmt.Println(ui.Dim("They stay in your list. Remove them in heron: run heron, then press Space on the app"))
 				return nil
 			}
 			for _, x := range chosen {

@@ -95,7 +95,7 @@ Or without Git: `heron export --profile vm ~/Desktop/vm.json`, then `heron impor
 
 ## Day to day
 
-- **Add or remove an app:** `heron catch cask zed` / `heron release zed`
+- **Add or remove an app:** run `heron`, press Space on the app (`[+]` add, `[-]` remove), then `q` and `y` to save
 - **Install one app from the list:** `heron land ghostty`. heron then offers to restore its saved settings.
 - **Install another profile's apps without switching to it:** `heron land --profile vm`
 - **Uninstall an app:** `heron uninstall ghostty`. heron asks first, and asks again whether to take it off the list too.
@@ -156,7 +156,7 @@ This is saved in `~/.config/heron/app-settings.toml`, which you can also edit by
 
 Every screen uses the same keys: ↑↓ to move, `q` to quit, `Esc` to go back.
 
-The older commands (`land`, `restore`, `capture`, `uninstall`, `catch`, `release`, `trust`, `doctor`, `sync init`/`review`/`status` and others) still work for scripts but are no longer listed. Run `heron <command> --help` for their flags.
+The older commands (`land`, `restore`, `capture`, `uninstall`, `trust`, `doctor`, `sync init`/`review`/`status` and others) still work for scripts but are no longer listed. Run `heron <command> --help` for their flags.
 
 ## The app list
 
