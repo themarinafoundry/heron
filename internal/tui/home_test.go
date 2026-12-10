@@ -193,12 +193,12 @@ func TestHomeSaveFailureKeepsScreen(t *testing.T) {
 
 func TestHomeLoadShowsProgress(t *testing.T) {
 	m := NewHome(HomeData{})
-	if v := m.View(); !strings.Contains(v, "Reading profiles… (1/3)") {
+	if v := m.View(); !strings.Contains(v, "Reading profiles… 1/3") {
 		t.Fatal(v)
 	}
 	next, cmd := m.Update(m.runStep(0, homeLoaded{})())
 	m = next.(Home)
-	if cmd == nil || !strings.Contains(m.View(), "Looking at Homebrew and /Applications… (2/3)") {
+	if cmd == nil || !strings.Contains(m.View(), "Looking at Homebrew and /Applications… 2/3") {
 		t.Fatal(m.View())
 	}
 	m, _ = runCmd(t, m, cmd)

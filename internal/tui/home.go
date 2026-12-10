@@ -151,7 +151,6 @@ type Home struct {
 	busy                                 string // what is running, shown next to the spinner
 	started                              time.Time
 	spin                                 spinner.Model
-	frame                                int
 	pending                              map[string]homePending // marked with Space, not yet saved
 	order                                []string               // pending keys in the order marked
 	saving                               []homePending          // being written on quit
@@ -322,7 +321,6 @@ func (m Home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.busy == "" {
 			return m, nil
 		}
-		m.frame++ // drives the heron animation on the loading screen
 		var cmd tea.Cmd
 		m.spin, cmd = m.spin.Update(v)
 		return m, cmd
@@ -413,12 +411,12 @@ func (m Home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// loading reports whether the first load is still running (the splash is shown).
+// loading reports whether the first load is still running (the loader is shown).
 func (m Home) loading() bool { return m.step < len(m.steps) && m.err == nil }
 
 func (m Home) View() string {
 	if m.loading() {
-		return heronSplash(m.frame, m.width, m.height, m.step, len(m.steps), m.steps[m.step].label, int(time.Since(m.started).Seconds()))
+		return loaderView(m.spin.View(), m.width, m.height, m.step, len(m.steps), m.steps[m.step].label, int(time.Since(m.started).Seconds()))
 	}
 	width := max(1, m.width)
 	fit := func(s string, w int) string { return ansi.Truncate(s, max(1, w), "…") }
