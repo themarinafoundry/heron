@@ -414,3 +414,28 @@ func TestMigratesFolderRepository(t *testing.T) {
 		t.Fatal("migration removed the local copy")
 	}
 }
+
+func TestSyncCommandConvertsAndPushes(t *testing.T) {
+	bare, a, out := setup(t)
+	write(t, a, "heron.txt", "cask zed\n")
+	write(t, a, "settings/zed/home/.config/zed/settings.json", `{"theme":"dark"}`)
+	write(t, a, ".gitignore", ".DS_Store\n")
+	os.Remove(filepath.Join(a.Paths.Config, "heron.json"))
+	gitTest(t, "-C", a.Paths.Config, "rm", "-q", "--cached", "--ignore-unmatch", "heron.json")
+	gitTest(t, "-C", a.Paths.Config, "add", "-A")
+	gitTest(t, "-C", a.Paths.Config, "commit", "-q", "-m", "old layout")
+	gitTest(t, "-C", a.Paths.Config, "push", "-q", "origin", "main")
+	if err := a.save(a.head()); err != nil {
+		t.Fatal(err)
+	}
+	// heron sync on its own, with nothing else changed, converts and pushes.
+	if err := a.Status(); err != nil {
+		t.Fatal(err)
+	}
+	if got := gitTest(t, "--git-dir", bare, "ls-tree", "-r", "--name-only", "main"); got != ".gitignore\nheron.json" {
+		t.Fatalf("remote files:\n%s", got)
+	}
+	if !strings.Contains(out.String(), "Converting the repository to a single heron.json") {
+		t.Fatal(out.String())
+	}
+}

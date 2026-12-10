@@ -6,6 +6,12 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-10
+
+### Fixed
+
+- `heron sync` on its own now commits local changes before pushing, so it creates `heron.json` and converts a repository set up with 0.1.x. Before, the conversion only happened after a command that changes something, such as `capture` or `catch`. heron says when it converts, and `heron sync` now says when it has pushed.
+
 ## [0.2.0] - 2026-12-10
 
 Git sync and `heron export` now use the same single file, `heron.json`.
@@ -60,7 +66,8 @@ First release.
 - **Terminal interface** with four tabs (Homebrew, Outside Homebrew, Settings, Sync) and arrow-key navigation.
 - Install with Homebrew (`themarinafoundry/tap`), `make install`, or `go install`.
 
-[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/themarinafoundry/heron/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/themarinafoundry/heron/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/themarinafoundry/heron/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/themarinafoundry/heron/releases/tag/v0.1.0

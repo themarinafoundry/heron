@@ -265,6 +265,7 @@ func (e *Engine) commit(reason string) error {
 			return err
 		}
 		reason = "move to heron.json"
+		fmt.Fprintf(e.Out, "Converting the repository to a single %s (%d old files stay here as this Mac's copy)\n", RepoFile, len(old))
 	}
 	if _, err := e.git("add", "-A"); err != nil {
 		return err
@@ -396,8 +397,14 @@ func (e *Engine) Check(notify bool) (int, error) {
 	}
 	return incoming, nil
 }
+
+// Status commits local changes (packing heron.json, converting an older repository),
+// fetches, reports incoming commits and pushes when that needs no merge.
 func (e *Engine) Status() error {
 	if err := e.fetch(); err != nil {
+		return err
+	}
+	if err := e.commit("sync"); err != nil {
 		return err
 	}
 	info, err := e.Summary()
@@ -417,6 +424,7 @@ func (e *Engine) Status() error {
 	if info.Unpushed != 0 {
 		if _, err = e.git("merge-base", "--is-ancestor", "origin/main", "HEAD"); err == nil {
 			if e.push() == nil {
+				fmt.Fprintln(e.Out, "Pushed to origin.")
 				return e.save(e.head())
 			}
 			fmt.Fprintln(e.Out, "committed locally; will push on next sync")
