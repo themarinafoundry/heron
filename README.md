@@ -95,7 +95,7 @@ Or without Git: `heron export --profile vm ~/Desktop/vm.json`, then `heron impor
 
 ## Day to day
 
-- **Add or remove an app:** run `heron`, press Space on the app (`[+]` add, `[-]` remove), then `q` and `y` to save
+- **Add or remove an app:** run `heron`, press Space on the app (`[+]` add, `[-]` remove), then `q` and `y` to save on this Mac, and `heron sync` to push
 - **Install one app from the list:** `heron land ghostty`. heron then offers to restore its saved settings.
 - **Install another profile's apps without switching to it:** `heron land --profile vm`
 - **Uninstall an app:** `heron uninstall ghostty`. heron asks first, and asks again whether to take it off the list too.
@@ -105,7 +105,7 @@ Or without Git: `heron export --profile vm ~/Desktop/vm.json`, then `heron impor
 
 Changes you make are committed and pushed automatically. Changes from other Macs wait until you accept them.
 
-Or just run `heron`: ↑↓ to move, Tab to switch between profiles and apps, Space to mark an app to add `[+]` or remove `[-]`, and `q` to quit (heron asks before saving). Every screen uses the same keys: `q` quits and `Esc` goes back.
+Or just run `heron`: ↑↓ to move, Tab to switch between profiles and apps, Space to mark an app to add `[+]` or remove `[-]`, and `q` to quit (heron asks before saving on this Mac; `heron sync` pushes to GitHub). Every screen uses the same keys: `q` quits and `Esc` goes back.
 
 ## Supported apps
 

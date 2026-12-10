@@ -113,7 +113,10 @@ func root() (*cobra.Command, error) {
 		if e != nil {
 			return e
 		}
-		_, e = tea.NewProgram(tui.NewHome(data), tea.WithAltScreen()).Run()
+		final, e := tea.NewProgram(tui.NewHome(data), tea.WithAltScreen()).Run()
+		if h, ok := final.(tui.Home); ok && h.Saved() > 0 {
+			fmt.Printf("Saved %d change(s) on this Mac. Push them to GitHub with heron sync.\n", h.Saved())
+		}
 		return e
 	}}
 	var jsonFlag bool

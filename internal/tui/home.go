@@ -20,7 +20,8 @@ type HomeData struct {
 	Installed   func() ([]manifest.Entry, error)
 	ProfileApps func(string) ([]manifest.Entry, error)
 	Add, Remove func(string, manifest.Entry) error
-	// Sync commits and pushes the edits made with Space; heron calls it once, on quit.
+	// Sync records the edits made with Space on this Mac, without pushing; heron calls it
+	// once, on quit.
 	Sync func() error
 }
 
@@ -134,7 +135,7 @@ type homeApplied struct {
 	err error
 }
 
-// homeSaved is the result of committing and pushing the saved changes.
+// homeSaved is the result of recording the saved changes on this Mac.
 type homeSaved struct{ err error }
 
 // Home is the profile/app comparison shown by plain heron.
@@ -155,6 +156,7 @@ type Home struct {
 	order                                []string               // pending keys in the order marked
 	saving                               []homePending          // being written on quit
 	asking, saveFailed                   bool                   // asking = "Save changes?" is shown
+	saved                                int                    // changes saved on quit
 	notice                               string
 	err                                  error
 }
@@ -354,15 +356,16 @@ func (m Home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.busy = fmt.Sprintf("Saving %d/%d", v.n+2, len(m.saving))
 			return m, m.apply(v.n + 1)
 		}
-		m.busy = "Pushing to GitHub"
+		m.busy = "Saving"
 		return m, m.sync()
 	case homeSaved:
 		m.busy = ""
 		if v.err != nil {
 			m.saveFailed, m.err = true, v.err
-			m.notice = "Saved on this Mac; heron sync pushes later. q quits."
+			m.notice = "Changes written, but heron sync can't see them yet. q quits."
 			return m, nil
 		}
+		m.saved = len(m.saving)
 		return m, tea.Quit
 	case tea.KeyMsg:
 		k := v.String()
@@ -503,9 +506,12 @@ func (m Home) View() string {
 		}
 	}
 	if m.asking {
-		message = fmt.Sprintf("Save %d change(s) and push to GitHub? y Save · n Discard · Esc Back", len(m.pending))
+		message = fmt.Sprintf("Save %d change(s) on this Mac? y Save · n Discard · Esc Back", len(m.pending))
 	}
 	fmt.Fprintln(&b, fit(message, width))
 	fmt.Fprintln(&b, footer(width, "↑↓ Move", "Tab Profiles/Apps", "Space Mark [+] add / [-] remove", "q Quit"))
 	return b.String()
 }
+
+// Saved is how many marked changes were saved when the screen quit.
+func (m Home) Saved() int { return m.saved }

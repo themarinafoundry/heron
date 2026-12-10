@@ -184,7 +184,7 @@ func TestHomeSaveFailureKeepsScreen(t *testing.T) {
 	m, _ = homePress(m, "q")
 	m, cmd := homePress(m, "y")
 	m, quit := runCmd(t, m, cmd)
-	if quit || !strings.Contains(m.View(), "no network") || !strings.Contains(m.View(), "heron sync pushes later") {
+	if quit || !strings.Contains(m.View(), "no network") || !strings.Contains(m.View(), "heron sync can't see them yet") {
 		t.Fatal(m.View())
 	}
 	if _, cmd = homePress(m, "q"); cmd == nil {

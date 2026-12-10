@@ -123,3 +123,26 @@ func TestSettingsOnlyCopyAndDrop(t *testing.T) {
 		t.Fatal("dropped from the active profile")
 	}
 }
+
+// The main screen saves on quit with SaveLocal: one commit on this Mac, nothing pushed.
+func TestSaveLocalCommitsWithoutPushing(t *testing.T) {
+	bare, e, _ := setup(t)
+	choices := profileFixture(t, e)
+	if err := e.CreateProfile("vm", "default", choices); err != nil {
+		t.Fatal(err)
+	}
+	pushed := gitTest(t, "--git-dir", bare, "rev-parse", "main")
+	before := e.head()
+	if err := e.EditProfileApps("vm", []string{"brew jq"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.SaveLocal("profile apps"); err != nil {
+		t.Fatal(err)
+	}
+	if e.head() == before {
+		t.Fatal("SaveLocal did not commit")
+	}
+	if gitTest(t, "--git-dir", bare, "rev-parse", "main") != pushed {
+		t.Fatal("SaveLocal pushed")
+	}
+}

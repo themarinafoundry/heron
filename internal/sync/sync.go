@@ -342,6 +342,16 @@ func (e *Engine) commit(reason string) error {
 	_, err = e.git("commit", "-m", fmt.Sprintf("heron: %s (%s)", reason, host))
 	return err
 }
+
+// SaveLocal commits the configuration folder without pushing; heron sync pushes it later.
+// Without a repository the folder alone holds the change.
+func (e *Engine) SaveLocal(reason string) error {
+	if !e.ready() {
+		return nil
+	}
+	return e.commit(reason)
+}
+
 func (e *Engine) AutoSync(reason string) error {
 	if !e.ready() {
 		return nil

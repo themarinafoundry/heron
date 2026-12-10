@@ -8,6 +8,7 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ### Changed
 
+- Quitting the `heron` main screen with marked changes now asks "Save N change(s) on this Mac?". Saving writes the app and settings changes on this Mac only; nothing goes to GitHub until you push with `heron sync`. Before, saving also pushed.
 - In `heron sync`, `l` Pull now offers only "Restore settings from profile NAME on this Mac?", naming the profile this Mac uses. It no longer installs missing apps; install apps from the `heron` main screen. Restore still shows each change, asks y/N per app and backs up what it replaces.
 
 ### Fixed

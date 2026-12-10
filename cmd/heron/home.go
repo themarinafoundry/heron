@@ -189,7 +189,7 @@ func homeData(p config.Paths, bin string) (tui.HomeData, error) {
 			}
 			return manifest.Remove(p.Manifest(), e.Name, e.Kind)
 		},
-		// One commit and push for all the edits, when heron quits.
-		Sync: func() error { return engine.AutoSync("profile apps") },
+		// One local commit for all the edits, when heron quits; heron sync pushes them.
+		Sync: func() error { return engine.SaveLocal("profile apps") },
 	}, nil
 }
