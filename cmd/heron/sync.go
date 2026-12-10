@@ -2,10 +2,13 @@ package main
 
 import (
 	"fmt"
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 	"github.com/themarinafoundry/heron/internal/brew"
 	"github.com/themarinafoundry/heron/internal/config"
 	syncengine "github.com/themarinafoundry/heron/internal/sync"
+	"github.com/themarinafoundry/heron/internal/tui"
+	"os"
 	"strings"
 	"time"
 )
@@ -21,7 +24,16 @@ func syncCommands(root *cobra.Command, p config.Paths) {
 		}
 		return e.Status()
 	}
-	s := &cobra.Command{Use: "sync", Short: "Review and sync configuration with Git", Args: cobra.NoArgs, RunE: status}
+	s := &cobra.Command{Use: "sync", Aliases: []string{"fly"}, Short: "Review and sync configuration with Git", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
+		if !syncTerminal(cmd.InOrStdin()) || !syncTerminal(cmd.OutOrStdout()) {
+			return status(cmd, args)
+		}
+		e, err := engine(cmd)
+		if err != nil {
+			return err
+		}
+		return tui.RunSyncPane(e)
+	}}
 	s.AddCommand(&cobra.Command{Use: "status", Short: "Show unpushed and incoming changes", Args: cobra.NoArgs, RunE: status})
 	var clone, remote, create, useProfile string
 	init := &cobra.Command{Use: "init", Short: "Connect this Mac to your sync repository", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
@@ -110,9 +122,19 @@ func syncTools(clone, remote, create string) error {
 }
 
 func autoSync(cmd *cobra.Command, p config.Paths, reason string) error {
+	// The sync pane captures first, then checks GitHub again before explicitly pushing.
+	if reason == "capture" && os.Getenv("HERON_SYNC_PANE_CAPTURE") == "1" {
+		return nil
+	}
 	e, err := syncengine.New(p, runner, cmd.OutOrStdout(), cmd.InOrStdin())
 	if err != nil {
 		return err
 	}
 	return e.AutoSync(reason)
+}
+
+// syncTerminal checks the command's actual streams, including redirected Cobra I/O.
+func syncTerminal(stream any) bool {
+	f, ok := stream.(interface{ Fd() uintptr })
+	return ok && term.IsTerminal(f.Fd())
 }
