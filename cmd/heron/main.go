@@ -12,6 +12,7 @@ import (
 	"github.com/themarinafoundry/heron/internal/status"
 	syncengine "github.com/themarinafoundry/heron/internal/sync"
 	"github.com/themarinafoundry/heron/internal/tui"
+	"github.com/themarinafoundry/heron/internal/ui"
 	"github.com/themarinafoundry/heron/recipes"
 	"io"
 	"os"
@@ -92,6 +93,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
 	}
+	cmd.SetErrPrefix(ui.ErrPrefix())
 	if e := cmd.Execute(); e != nil {
 		os.Exit(1)
 	}
@@ -202,7 +204,9 @@ func root() (*cobra.Command, error) {
 		if err != nil {
 			return err
 		}
-		if !brew.Confirm("Trust Homebrew tap " + args[0] + "?") {
+		fmt.Println(ui.Name(args[0]), ui.Dim(brew.TapSource(args[0])))
+		fmt.Println(ui.Dim("Trusting a tap lets Homebrew install and run its formulae and casks on this Mac."))
+		if !brew.Confirm("Trust Homebrew tap " + ui.Name(args[0]) + "?") {
 			return nil
 		}
 		// Homebrew keeps the trust store; heron reads it back with `brew trust --json=v1`.
@@ -315,6 +319,9 @@ func root() (*cobra.Command, error) {
 		if dry {
 			if only != "adopt" {
 				fmt.Print(brew.Brewfile(es, trusted))
+				if taps, _ := brew.UntrustedTaps(trusted, es); len(taps) > 0 {
+					fmt.Println(ui.Warn("Not trusted on this Mac yet:"), strings.Join(taps, ", "), ui.Dim("(heron land will offer to trust them)"))
+				}
 			}
 			for _, app := range candidates {
 				fmt.Printf("%s → %s: %s\n", app.Path, app.Cask.Token, app.Prediction)
@@ -327,14 +334,24 @@ func root() (*cobra.Command, error) {
 				adoptTokens[app.Cask.Token] = true
 			}
 			var install []manifest.Entry
-			var untrusted []string
-			for _, x := range es {
-				if !trusted.Trusted(x) {
-					untrusted = append(untrusted, x.Kind+" "+x.Name)
+			if taps, items := brew.UntrustedTaps(trusted, es); len(taps) > 0 {
+				if left := brew.OfferTrust(runner, bin, taps, items); len(left) > 0 {
+					fmt.Println(ui.Dim("Trust one later with: heron trust <tap>"))
 				}
-			}
-			if len(untrusted) > 0 {
-				return fmt.Errorf("Homebrew does not trust these on this Mac yet: %s\nReview each, then run: heron trust <tap>", strings.Join(untrusted, ", "))
+				trusted = brew.LoadTrust(runner, bin)
+				var keep []manifest.Entry
+				var skipped []string
+				for _, x := range es {
+					if trusted.Trusted(x) {
+						keep = append(keep, x)
+					} else {
+						skipped = append(skipped, x.Name)
+					}
+				}
+				if len(skipped) > 0 {
+					fmt.Println(ui.Warn("Not installing (tap not trusted):"), strings.Join(skipped, ", "))
+				}
+				es = keep
 			}
 			for _, x := range es {
 				if x.Kind == "cask" && func() bool {

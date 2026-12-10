@@ -6,6 +6,14 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-10
+
+### Changed
+
+- `heron land` no longer stops when a third-party tap isn't trusted on this Mac. It lists each untrusted tap with what needs it and a link to its source, and asks about each one: `y` trusts it, `n` skips it, `a` trusts all the rest, `q` stops asking. It runs `brew trust --tap` for the ones you accept, installs everything else, and lists what it left out. `heron land --dry-run` names the taps that still need trusting.
+- `heron trust <tap>` shows the tap's source before asking.
+- Colour in the terminal: warnings in yellow, names in cyan, success in green, skipped items and `Error:` in red. Colour is off when output isn't a terminal or `NO_COLOR` is set.
+
 ## [0.2.2] - 2026-12-10
 
 ### Fixed
@@ -73,7 +81,8 @@ First release.
 - **Terminal interface** with four tabs (Homebrew, Outside Homebrew, Settings, Sync) and arrow-key navigation.
 - Install with Homebrew (`themarinafoundry/tap`), `make install`, or `go install`.
 
-[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/themarinafoundry/heron/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/themarinafoundry/heron/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/themarinafoundry/heron/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/themarinafoundry/heron/compare/v0.1.1...v0.2.0
