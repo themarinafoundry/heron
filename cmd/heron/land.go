@@ -228,16 +228,37 @@ func uninstallCommand(root *cobra.Command, p config.Paths) {
 				return fmt.Errorf("use --release or --keep, not both")
 			}
 			es, err := entries(p)
-			if err != nil {
-				return err
-			}
-			chosen, err := pickEntries(es, args)
-			if err != nil {
+			if err != nil && !os.IsNotExist(err) {
 				return err
 			}
 			bin, err := brew.Find()
 			if err != nil {
 				return err
+			}
+			chosen, err := pickEntries(es, args)
+			if err != nil {
+				// A home-screen app need not be in heron.txt. Only Homebrew's
+				// own installed list may supply extra uninstall targets.
+				installed, loadErr := managedInstalledEntries(bin)
+				if loadErr != nil {
+					return loadErr
+				}
+				for _, x := range installed {
+					found := false
+					for _, existing := range es {
+						if existing.Kind == x.Kind && status.Same(existing.Name, x.Name) {
+							found = true
+							break
+						}
+					}
+					if !found {
+						es = append(es, x)
+					}
+				}
+				chosen, err = pickEntries(es, args)
+				if err != nil {
+					return err
+				}
 			}
 			var can []manifest.Entry
 			for _, x := range chosen {

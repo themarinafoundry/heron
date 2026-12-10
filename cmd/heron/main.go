@@ -108,31 +108,11 @@ func root() (*cobra.Command, error) {
 		if e != nil {
 			return e
 		}
-		es, e := entries(p)
-		if os.IsNotExist(e) {
-			es = nil
-		} else if e != nil {
-			return e
-		}
-		engine, e := makeSettingsEngine(p)
+		data, e := homeData(p, d.Brew)
 		if e != nil {
 			return e
 		}
-		syncer, e := syncengine.New(p, runner, io.Discard, strings.NewReader(""))
-		if e != nil {
-			return e
-		}
-		scheduler, e := syncengine.NewScheduler(p.State, runner, io.Discard)
-		if e != nil {
-			return e
-		}
-		_, e = tea.NewProgram(tui.New(tui.Data{Settings: engine, Sync: syncer, Scheduler: scheduler, Entries: es, Runner: runner, Bin: d.Brew, State: p.State, Manifest: p.Manifest(), Reload: func() ([]manifest.Entry, error) {
-			es, err := entries(p)
-			if os.IsNotExist(err) {
-				return nil, nil
-			}
-			return es, err
-		}, Load: func() ([]scan.App, error) { return scan.Apps(runner, d.Brew, p.State) }}), tea.WithAltScreen()).Run()
+		_, e = tea.NewProgram(tui.NewHome(data), tea.WithAltScreen()).Run()
 		return e
 	}}
 	var jsonFlag bool
@@ -523,48 +503,11 @@ func root() (*cobra.Command, error) {
 		if e != nil {
 			return e
 		}
-		out, e := runner.Run(bin, "bundle", "dump", "--file=-")
+		found, e := discoverInstalled(bin, p.State, os.Stderr)
 		if e != nil {
 			return e
 		}
-		lines, sources, e := parseBrewfile(out, os.Stderr)
-		if e != nil {
-			return e
-		}
-
-		apps, e := scan.Apps(runner, bin, p.State)
-		if e != nil {
-			return e
-		}
-		known := map[string]bool{}
-		for _, line := range lines {
-			x, err := manifest.ParseLine(line)
-			if err == nil {
-				known[x.Kind+":"+x.Name] = true
-			}
-		}
-		for _, app := range apps {
-			if app.MAS {
-				fmt.Fprintf(os.Stderr, "App Store suggestion (find its numeric ID): %s\n", app.Path)
-				continue
-			}
-			if app.Cask == nil {
-				fmt.Fprintf(os.Stderr, "No cask match: %s\n", app.Path)
-				continue
-			}
-			x := manifest.Entry{Kind: "cask", Name: app.Cask.Token}
-			if known[x.Kind+":"+x.Name] {
-				continue
-			}
-
-			x.Settings, e = recipes.Match(x.Kind, x.Name)
-			if e != nil {
-				return e
-			}
-			lines = append(lines, manifest.Format(x))
-			sources = append(sources, "found in "+app.Path)
-			known[x.Kind+":"+x.Name] = true
-		}
+		lines, sources := found.Lines, found.Sources
 		if !all {
 			choices := make([]tui.Choice, len(lines))
 			for i, line := range lines {
