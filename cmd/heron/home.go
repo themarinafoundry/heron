@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -162,7 +163,16 @@ func homeData(p config.Paths, bin string) (tui.HomeData, error) {
 				return engine.CopySettings(profile, e.Name)
 			}
 			if profile != engine.Profile() {
-				return engine.EditProfileApps(profile, []string{manifest.Format(e)}, nil)
+				if err := engine.EditProfileApps(profile, []string{manifest.Format(e)}, nil); err != nil {
+					return err
+				}
+				// The app's saved settings come along, from the profile this Mac uses or another
+				// one. The profile this Mac uses gets this Mac's settings when it next pushes.
+				err := engine.CopySettings(profile, strings.ToLower(filepath.Base(e.Name)))
+				if errors.Is(err, syncengine.ErrNoSavedSettings) {
+					return nil
+				}
+				return err
 			}
 			return manifest.Add(p.Manifest(), e)
 		},

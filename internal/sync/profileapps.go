@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -116,6 +117,11 @@ func (e *Engine) CopySettings(to, id string) error {
 	if err := e.pack(); err != nil {
 		return err
 	}
+	if dst, err := e.readProfile(to); err != nil {
+		return err
+	} else if _, ok := dst.Settings[id]; ok {
+		return nil // keep what the profile already has
+	}
 	sources := []string{e.Profile()}
 	infos, err := e.Profiles()
 	if err != nil {
@@ -151,8 +157,11 @@ func (e *Engine) CopySettings(to, id string) error {
 		}
 		return e.writeProfile(to, dst)
 	}
-	return fmt.Errorf("no profile has saved settings for %s yet; capture them on a Mac that uses it", id)
+	return fmt.Errorf("%w for %s yet; capture them on a Mac that uses it", ErrNoSavedSettings, id)
 }
+
+// ErrNoSavedSettings means no profile has settings saved for an app.
+var ErrNoSavedSettings = errors.New("no profile has saved settings")
 
 // DropSettings removes one app's saved settings from an inactive profile.
 func (e *Engine) DropSettings(name, id string) error {

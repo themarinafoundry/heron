@@ -10,6 +10,10 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 - In `heron sync`, `l` Pull now offers only "Restore settings from profile NAME on this Mac?", naming the profile this Mac uses. It no longer installs missing apps; install apps from the `heron` main screen. Restore still shows each change, asks y/N per app and backs up what it replaces.
 
+### Fixed
+
+- Adding an app to another profile on the `heron` main screen now brings the settings saved for it in a profile you already have. Before, only the app line was added, so the app's settings never reached the Macs using that profile. Settings the profile already has are kept.
+
 ## [0.2.6] - 2026-12-10
 
 ### Changed

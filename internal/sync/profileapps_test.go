@@ -1,6 +1,7 @@
 package sync
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -93,8 +94,21 @@ func TestSettingsOnlyCopyAndDrop(t *testing.T) {
 	if ids, _ = e.SettingsOnly("vm"); strings.Join(ids, ",") != "zsh" {
 		t.Fatal("vm after copy", ids)
 	}
-	if err = e.CopySettings("vm", "nothing-here"); err == nil {
-		t.Fatal("copied settings no profile has")
+	if err = e.CopySettings("vm", "nothing-here"); !errors.Is(err, ErrNoSavedSettings) {
+		t.Fatal("copied settings no profile has", err)
+	}
+	// An app's settings come along too (the main screen copies them when adding the app),
+	// and settings a profile already has are kept.
+	if err = e.CopySettings("vm", "zed"); err != nil || len(profileReadBundle(t, e, "vm").Settings["zed"]) == 0 {
+		t.Fatal("zed settings not copied", err)
+	}
+	vm := profileReadBundle(t, e, "vm")
+	vm.Settings["zsh"][0].Content = "setopt vm_only\n"
+	if err = e.writeProfile("vm", vm); err != nil {
+		t.Fatal(err)
+	}
+	if err = e.CopySettings("vm", "zsh"); err != nil || profileReadBundle(t, e, "vm").Settings["zsh"][0].Content != "setopt vm_only\n" {
+		t.Fatal("overwrote the profile's own settings", err)
 	}
 	if err = e.CopySettings("default", "zsh"); err == nil {
 		t.Fatal("copied into the active profile")
