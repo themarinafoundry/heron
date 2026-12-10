@@ -29,28 +29,44 @@ func (e *Engine) Running(r recipes.Recipe) (bool, error) {
 	return len(m) > 1 && strings.TrimLeft(string(m[1]), "0") != "", nil
 }
 
-// LoadInstalled obtains the cask list once for a batch of Installed calls.
+// LoadInstalled obtains the cask and formula lists once for a batch of Installed calls.
 func (e *Engine) LoadInstalled(bin string) error {
 	e.installedCasks = map[string]bool{}
+	e.installedFormulae = map[string]bool{}
 	if e.Runner == nil {
 		return nil
 	}
 	if bin == "" {
 		bin = "brew"
 	}
-	b, err := e.Runner.Run(bin, "list", "--cask")
-	if err != nil {
-		return err
-	}
-	for _, name := range strings.Fields(string(b)) {
-		e.installedCasks[filepath.Base(name)] = true
+	for _, list := range []struct {
+		flag string
+		into map[string]bool
+	}{{"--cask", e.installedCasks}, {"--formula", e.installedFormulae}} {
+		b, err := e.Runner.Run(bin, "list", list.flag)
+		if err != nil {
+			return err
+		}
+		for _, name := range strings.Fields(string(b)) {
+			list.into[filepath.Base(name)] = true
+		}
 	}
 	return nil
 }
 
 // Installed checks the cached cask list and application bundle identifiers.
 func (e *Engine) Installed(r recipes.Recipe) bool {
-	if !r.CustomNoCask && e.installedCasks[filepath.Base(r.Cask)] {
+	switch r.Kind() {
+	case "cask":
+		if e.installedCasks[filepath.Base(r.Cask)] {
+			return true
+		}
+	case "brew":
+		if e.installedFormulae[filepath.Base(r.Formula)] {
+			return true
+		}
+	}
+	if r.System {
 		return true
 	}
 	if r.CustomNoCask {

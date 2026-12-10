@@ -65,7 +65,7 @@ func TestRestoreCommandDryRunAndMissingSnapshots(t *testing.T) {
 	if _, err := os.Stat(state + "/backups"); !os.IsNotExist(err) {
 		t.Fatal("backup created")
 	}
-	if len(fake.calls) != 1 || fake.calls[0] != "brew list --cask" {
+	if strings.Join(fake.calls, ", ") != "brew list --cask, brew list --formula" {
 		t.Fatal(fake.calls)
 	}
 }

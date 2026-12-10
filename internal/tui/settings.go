@@ -51,7 +51,7 @@ func (m Model) loadSettings() tea.Cmd {
 		for _, r := range all {
 			tagged := false
 			for _, entry := range d.Entries {
-				if entry.Settings && entry.Kind == "cask" && strings.EqualFold(filepath.Base(entry.Name), filepath.Base(r.Cask)) {
+				if entry.Settings && r.Covers(entry.Kind, entry.Name) {
 					tagged = true
 					break
 				}

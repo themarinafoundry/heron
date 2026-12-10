@@ -1,0 +1,23 @@
+schema      = 1
+name        = "Antidote"
+formula     = "antidote"
+quit_first  = false
+status      = "verified"
+verified_on = "antidote 2.4.0, macOS 27.2.1, 2026-12-09"
+docs        = ["https://antidote.sh/usage"]
+note        = "Syncs the plugin list. Antidote clones the plugins and rebuilds its static file on the next shell start."
+
+# antidote reads ${ZDOTDIR:-$HOME}/.zsh_plugins.txt; ~/.config/zsh is the usual ZDOTDIR.
+[[file]]
+path     = "~/.zsh_plugins.txt"
+optional = true
+
+[[file]]
+path     = "~/.config/zsh/.zsh_plugins.txt"
+optional = true
+
+[never]
+items = [
+  "~/.zsh_plugins.zsh   # generated from the .txt, contains this Mac's paths",
+  "~/Library/Caches/antidote/   # cloned plugins",
+]

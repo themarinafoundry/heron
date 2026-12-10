@@ -47,3 +47,32 @@ func TestRunningAndInstalled(t *testing.T) {
 		t.Fatal("bundle not detected")
 	}
 }
+
+type listRunner map[string]string
+
+func (r listRunner) Run(n string, a ...string) ([]byte, error) {
+	return []byte(r[strings.Join(a, " ")]), nil
+}
+func (listRunner) Interactive(string, ...string) error { return nil }
+
+func TestInstalledFormulaAndSystem(t *testing.T) {
+	e := &Engine{Home: t.TempDir(), Runner: listRunner{"list --cask": "zed\n", "list --formula": "antidote\ngo\n"}, AppRoots: []string{}}
+	if err := e.LoadInstalled("brew"); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		r    recipes.Recipe
+		want bool
+	}{
+		{recipes.Recipe{Cask: "antidote", Formula: "antidote"}, true},
+		{recipes.Recipe{Cask: "starship", Formula: "starship"}, false},
+		{recipes.Recipe{Cask: "go"}, false}, // a formula of the same name is not the cask
+		{recipes.Recipe{Cask: "zed", Formula: "zed"}, false},
+		{recipes.Recipe{Cask: "zsh", System: true}, true},
+	}
+	for _, c := range cases {
+		if got := e.Installed(c.r); got != c.want {
+			t.Errorf("%s: installed = %v, want %v", c.r.Cask, got, c.want)
+		}
+	}
+}

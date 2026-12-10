@@ -51,8 +51,8 @@ func parseBrewfile(out []byte, warnings io.Writer) ([]string, []string, error) {
 	for _, l := range strings.Split(string(out), "\n") {
 		if m := re.FindStringSubmatch(l); m != nil {
 			x := manifest.Entry{Kind: m[1], Name: m[2], Service: strings.Contains(l, "restart_service:")}
-			if x.Kind == "cask" {
-				x.Settings, e = recipes.Match(x.Name)
+			if x.Kind == "cask" || x.Kind == "brew" {
+				x.Settings, e = recipes.Match(x.Kind, x.Name)
 				if e != nil {
 					return nil, nil, e
 				}
@@ -167,7 +167,15 @@ func root() (*cobra.Command, error) {
 	}}
 	sc.Flags().BoolVar(&scanJSON, "json", false, "Output JSON")
 	root.AddCommand(sc)
-	root.AddCommand(&cobra.Command{Use: "catch <kind> <name> [flags]", Aliases: []string{"add"}, Short: "Add an app to the list", Args: cobra.MinimumNArgs(2), DisableFlagParsing: true, RunE: func(cmd *cobra.Command, args []string) error {
+	root.AddCommand(&cobra.Command{Use: "catch <kind> <name> [flags]", Aliases: []string{"add"}, Short: "Add an app to the list", Example: "  heron catch cask zed +settings\n  heron catch brew redis +service\n  heron catch mas 497799835 Xcode", DisableFlagParsing: true, Args: func(cmd *cobra.Command, args []string) error {
+		if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+			return nil // flag parsing is off so "+settings" passes through; handle help by hand
+		}
+		return cobra.MinimumNArgs(2)(cmd, args)
+	}, RunE: func(cmd *cobra.Command, args []string) error {
+		if len(args) == 1 {
+			return cmd.Help()
+		}
 		x, e := manifest.ParseLine(strings.Join(args, " "))
 		if e != nil {
 			return e
@@ -395,7 +403,15 @@ func root() (*cobra.Command, error) {
 		return nil
 	}})
 	var force, all bool
-	imp := &cobra.Command{Use: "import", Short: "Create the list from what is installed now", RunE: func(cmd *cobra.Command, args []string) error {
+	var importYes bool
+	imp := &cobra.Command{Use: "import [file]", Short: "Create the list from what is installed, or load a heron export file", Example: "  heron import                         # build heron.txt from the apps on this Mac\n  heron import ~/Desktop/heron.json    # load a file made with heron export", Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		if len(args) == 1 {
+			e, err := syncengine.New(p, runner, cmd.OutOrStdout(), cmd.InOrStdin())
+			if err != nil {
+				return err
+			}
+			return e.Import(args[0], importYes)
+		}
 		if _, e := os.Stat(p.Manifest()); e == nil && !force {
 			return fmt.Errorf("%s already exists; use --force", p.Manifest())
 		} else if e != nil && !os.IsNotExist(e) {
@@ -439,7 +455,7 @@ func root() (*cobra.Command, error) {
 				continue
 			}
 
-			x.Settings, e = recipes.Match(x.Name)
+			x.Settings, e = recipes.Match(x.Kind, x.Name)
 			if e != nil {
 				return e
 			}
@@ -476,9 +492,17 @@ func root() (*cobra.Command, error) {
 		}
 		return autoSync(cmd, p, "import")
 	}}
+	imp.Flags().BoolVar(&importYes, "yes", false, "Apply an export file without asking")
 	imp.Flags().BoolVar(&force, "force", false, "Overwrite manifest")
 	imp.Flags().BoolVar(&all, "all", false, "Import all entries")
 	root.AddCommand(imp)
+	root.AddCommand(&cobra.Command{Use: "export <file>", Short: "Write the app list and captured settings to one JSON file", Long: "Write the app list, custom settings locations and captured settings to one JSON file you can copy\nto another Mac (AirDrop, USB, email) and load there with heron import <file>. Use - for standard output.", Example: "  heron capture\n  heron export ~/Desktop/heron.json", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+		e, err := syncengine.New(p, runner, cmd.OutOrStdout(), cmd.InOrStdin())
+		if err != nil {
+			return err
+		}
+		return e.Export(args[0])
+	}})
 	settingsCommands(root, p)
 	syncCommands(root, p)
 	return root, nil

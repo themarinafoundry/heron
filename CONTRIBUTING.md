@@ -6,7 +6,7 @@ heron syncs **apps and their preferences**. It does not sync API keys, tokens, p
 
 ## Adding settings support for an app
 
-A pull request is optional: users can add settings locations themselves in `app-settings.toml` or with `heron settings add` (see [Adding apps](README.md#adding-apps)). Policy still blocks secrets and personal data in custom locations. Pull requests are welcome to make an app built in for everyone: add a recipe in `recipes/` describing where the app keeps its settings and which parts are safe to copy to another Mac.
+A pull request is optional: users can add settings locations themselves in `app-settings.toml` or with `heron settings add` (see [Any other app](README.md#any-other-app)). Policy still blocks secrets and personal data in custom locations. Pull requests are welcome to make an app built in for everyone: add a recipe in `recipes/` describing where the app keeps its settings and which parts are safe to copy to another Mac.
 
 ### 1. Find where the app keeps its settings
 
@@ -43,12 +43,14 @@ List what you excluded under `[never]` so reviewers can see you considered it. D
 
 ### 3. Write the recipe
 
-`recipes/<cask token>.toml`:
+`recipes/<cask token>.toml` (or the formula name, for command-line tools):
 
 ```toml
 schema      = 1
 name        = "Zed"                       # display name
 cask        = "zed"                       # Homebrew cask (or tap/cask)
+                                          # use formula = "antidote" for a command-line tool,
+                                          # or system = true for something macOS ships (zsh)
 bundle_id   = "dev.zed.Zed"
 quit_first  = false                       # true if the app overwrites settings while running
 status      = "verified"                  # verified | documented | experimental

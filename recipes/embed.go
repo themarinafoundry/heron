@@ -53,7 +53,9 @@ type Recipe struct {
 	CustomNoCask    bool         `toml:"-"`
 	Schema          int          `toml:"schema"`
 	Name            string       `toml:"name"`
-	Cask            string       `toml:"cask"`
+	Cask            string       `toml:"cask"`    // also the recipe's id; filled from formula or name when unset
+	Formula         string       `toml:"formula"` // Homebrew formula, for command-line tools
+	System          bool         `toml:"system"`  // ships with macOS, so always installed
 	BundleID        string       `toml:"bundle_id"`
 	Status          string       `toml:"status"`
 	QuitFirst       bool         `toml:"quit_first"`
@@ -82,8 +84,20 @@ func Parse(data []byte) (Recipe, error) {
 	if fields := md.Undecoded(); len(fields) != 0 {
 		return r, fmt.Errorf("unknown recipe fields: %v", fields)
 	}
-	if r.Schema != 1 || r.Name == "" || r.Cask == "" {
-		return r, fmt.Errorf("recipe needs schema 1, name and cask")
+	set := 0
+	for _, ok := range []bool{r.Cask != "", r.Formula != "", r.System} {
+		if ok {
+			set++
+		}
+	}
+	if r.Schema != 1 || r.Name == "" || set != 1 {
+		return r, fmt.Errorf("recipe needs schema 1, a name and exactly one of cask, formula or system")
+	}
+	switch {
+	case r.Formula != "":
+		r.Cask = r.Formula
+	case r.System:
+		r.Cask = slug(r.Name)
 	}
 	if r.Status != "verified" && r.Status != "documented" && r.Status != "experimental" {
 		return r, fmt.Errorf("invalid recipe status %q", r.Status)
@@ -155,13 +169,31 @@ func All() ([]Recipe, error) {
 	}
 	return out, nil
 }
-func Match(token string) (bool, error) {
+
+// Kind is the heron.txt kind that installs the app: "cask", "brew", or "" when nothing does.
+func (r Recipe) Kind() string {
+	switch {
+	case r.Formula != "":
+		return "brew"
+	case r.System || r.CustomNoCask:
+		return ""
+	}
+	return "cask"
+}
+
+// Covers reports whether a heron.txt entry installs the app this recipe describes.
+func (r Recipe) Covers(kind, name string) bool {
+	return kind != "" && kind == r.Kind() && strings.EqualFold(filepath.Base(r.Cask), filepath.Base(name))
+}
+
+// Match reports whether a built-in recipe covers a heron.txt entry.
+func Match(kind, token string) (bool, error) {
 	all, err := All()
 	if err != nil {
 		return false, err
 	}
 	for _, r := range all {
-		if r.Cask != "" && (r.Cask == token || strings.EqualFold(filepath.Base(r.Cask), filepath.Base(token))) {
+		if r.Covers(kind, token) {
 			return true, nil
 		}
 	}

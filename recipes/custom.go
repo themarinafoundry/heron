@@ -14,11 +14,11 @@ import (
 const CustomHeader = "# Apps whose settings heron syncs, in addition to the built-in apps.\n# Want an app built in for everyone? Open a pull request with a recipe (see CONTRIBUTING.md).\n# Otherwise list where its settings live below and heron will sync them.\n"
 
 type CustomApp struct {
-	Name      string   `toml:"name"`
-	Cask      string   `toml:"cask"`
-	BundleID  string   `toml:"bundle_id"`
-	QuitFirst bool     `toml:"quit_first"`
-	Locations []string `toml:"locations"`
+	Name      string   `toml:"name" json:"name"`
+	Cask      string   `toml:"cask" json:"cask,omitempty"`
+	BundleID  string   `toml:"bundle_id" json:"bundle_id,omitempty"`
+	QuitFirst bool     `toml:"quit_first" json:"quit_first,omitempty"`
+	Locations []string `toml:"locations" json:"locations"`
 }
 type customDocument struct {
 	Apps []CustomApp `toml:"app"`

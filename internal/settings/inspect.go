@@ -22,11 +22,12 @@ type Item struct {
 	Value                           any
 }
 type Engine struct {
-	Home, Config   string
-	AppRoots       []string
-	installedCasks map[string]bool
-	Runner         brew.Runner
-	Policy         *policy.Policy
+	Home, Config      string
+	AppRoots          []string
+	installedCasks    map[string]bool
+	installedFormulae map[string]bool
+	Runner            brew.Runner
+	Policy            *policy.Policy
 }
 
 // ExclusionID identifies an item independently of recipe section order.

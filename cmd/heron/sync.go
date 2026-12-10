@@ -3,8 +3,10 @@ package main
 import (
 	"fmt"
 	"github.com/spf13/cobra"
+	"github.com/themarinafoundry/heron/internal/brew"
 	"github.com/themarinafoundry/heron/internal/config"
 	syncengine "github.com/themarinafoundry/heron/internal/sync"
+	"strings"
 	"time"
 )
 
@@ -20,9 +22,12 @@ func syncCommands(root *cobra.Command, p config.Paths) {
 		return e.Status()
 	}
 	s := &cobra.Command{Use: "sync", Short: "Review and sync configuration with Git", Args: cobra.NoArgs, RunE: status}
-	s.AddCommand(&cobra.Command{Use: "status", Args: cobra.NoArgs, RunE: status})
+	s.AddCommand(&cobra.Command{Use: "status", Short: "Show unpushed and incoming changes", Args: cobra.NoArgs, RunE: status})
 	var clone, remote, create string
-	init := &cobra.Command{Use: "init", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	init := &cobra.Command{Use: "init", Short: "Connect this Mac to your sync repository", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		if err := syncTools(clone, remote, create); err != nil {
+			return err
+		}
 		e, err := engine(cmd)
 		if err != nil {
 			return err
@@ -34,7 +39,7 @@ func syncCommands(root *cobra.Command, p config.Paths) {
 	init.Flags().StringVar(&create, "create", "", "Create a private GitHub repository")
 	s.AddCommand(init)
 	var yes bool
-	review := &cobra.Command{Use: "review", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	review := &cobra.Command{Use: "review", Short: "Review and accept changes from your other Macs", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		e, err := engine(cmd)
 		if err != nil {
 			return err
@@ -78,6 +83,28 @@ func syncCommands(root *cobra.Command, p config.Paths) {
 	s.AddCommand(schedule)
 	root.AddCommand(s)
 }
+
+// syncTools installs what sync init needs before it starts: git always, and the GitHub CLI,
+// signed in, when creating the repository or using an HTTPS GitHub URL.
+func syncTools(clone, remote, create string) error {
+	if err := brew.Tool(runner, "git", "git", "heron uses Git to sync your settings."); err != nil {
+		return err
+	}
+	https := brew.GitHubHTTPS(clone) || brew.GitHubHTTPS(remote)
+	if create == "" && !https {
+		return nil
+	}
+	if err := brew.Tool(runner, "gh", "gh", "heron uses the GitHub CLI to create and sign in to your private repository."); err != nil {
+		return err
+	}
+	if create != "" && !https {
+		// gh repo create uses gh's own Git protocol for the new remote.
+		protocol, _ := runner.Run("gh", "config", "get", "git_protocol", "-h", "github.com")
+		https = strings.TrimSpace(string(protocol)) != "ssh"
+	}
+	return brew.GitHubSignIn(runner, https)
+}
+
 func autoSync(cmd *cobra.Command, p config.Paths, reason string) error {
 	e, err := syncengine.New(p, runner, cmd.OutOrStdout(), cmd.InOrStdin())
 	if err != nil {
