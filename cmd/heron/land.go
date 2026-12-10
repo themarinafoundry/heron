@@ -12,6 +12,7 @@ import (
 	"github.com/themarinafoundry/heron/internal/brew"
 	"github.com/themarinafoundry/heron/internal/config"
 	"github.com/themarinafoundry/heron/internal/manifest"
+	"github.com/themarinafoundry/heron/internal/settings"
 	"github.com/themarinafoundry/heron/internal/status"
 	syncengine "github.com/themarinafoundry/heron/internal/sync"
 	"github.com/themarinafoundry/heron/internal/tui"
@@ -291,4 +292,31 @@ func uninstallCommand(root *cobra.Command, p config.Paths) {
 	c.Flags().BoolVar(&release, "release", false, "Also remove the apps from heron.txt")
 	c.Flags().BoolVar(&keep, "keep", false, "Keep the apps in heron.txt without asking")
 	root.AddCommand(c)
+}
+
+// offerDiscardSecrets shows the secret lines that keep r's files from being saved and
+// asks whether to save those files without them. The user's own files are not changed.
+func offerDiscardSecrets(e *settings.Engine, r recipes.Recipe, dry bool) error {
+	secrets, err := e.FileSecrets(r)
+	if err != nil || len(secrets) == 0 {
+		return err
+	}
+	var sources []string
+	for i, s := range secrets {
+		if i == 0 || s.Source != secrets[i-1].Source {
+			sources = append(sources, s.Source)
+			fmt.Println(ui.Warn(s.Source + " holds secrets heron never syncs:"))
+		}
+		fmt.Printf("  line %d: %s  %s\n", s.Line, s.Masked, ui.Dim("("+s.Rule+")"))
+	}
+	if dry || !interactive() {
+		fmt.Println(ui.Dim("Run heron capture " + filepath.Base(r.Cask) + " in a terminal to save the rest of the file without these lines."))
+		return nil
+	}
+	fmt.Println(ui.Dim("heron can save the file with each of these lines replaced by a comment. Your own file stays as it is,"))
+	fmt.Println(ui.Dim("and heron restore puts each Mac's own lines back where the comments are."))
+	if !brew.Confirm("Save " + strings.Join(sources, ", ") + " without these lines?") {
+		return nil
+	}
+	return e.DiscardSecrets(r, sources)
 }

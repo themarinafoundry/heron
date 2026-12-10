@@ -429,17 +429,11 @@ func (e *Engine) PlanRestore(r recipes.Recipe) (RestorePlan, error) {
 				if ex[ExclusionID(source, "[file]")] {
 					return nil
 				}
-				if blocked, _ := e.Policy.Check("", string(data)); blocked {
+				if blocked, _ := fileBlocked(e.Policy, data); blocked {
 					return nil
 				}
-				for _, line := range strings.Split(string(data), "\n") {
-					parts := strings.SplitN(line, "=", 2)
-					if len(parts) == 2 {
-						if blocked, _ := e.Policy.Check(strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])); blocked {
-							return nil
-						}
-					}
-				}
+				// Lines saved as "secret left out" get this Mac's own secret lines back.
+				after = restoreSecrets(e.Policy, before, data)
 			}
 			if len(before) > 0 {
 				old, err1 := ParseJSONC(before)

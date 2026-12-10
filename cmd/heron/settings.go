@@ -97,6 +97,9 @@ func settingsCommands(root *cobra.Command, p config.Paths) {
 			return err
 		}
 		for _, r := range all {
+			if err := offerDiscardSecrets(e, r, dryRun); err != nil {
+				return err
+			}
 			snap, warnings, err := e.Snapshot(r)
 			if err != nil {
 				return err

@@ -112,7 +112,7 @@ func (e *Engine) Snapshot(r recipes.Recipe) (Snapshot, []string, error) {
 			// A whole file with a secret in it is left out; say so rather than skip silently.
 			for _, it := range s.Items {
 				if s.Kind == "file" && it.Blocked && !it.Excluded {
-					warnings = append(warnings, fmt.Sprintf("%s not saved: it contains a secret (%s). heron never syncs keys; move that line to a file heron doesn't sync, such as %s.local, and source it", s.Source, strings.TrimPrefix(it.Rule, "policy: "), s.Source))
+					warnings = append(warnings, fmt.Sprintf("%s not saved: it contains a secret (%s), and heron never syncs secrets. Run heron capture %s in a terminal to save it without those lines", s.Source, strings.TrimPrefix(it.Rule, "policy: "), filepath.Base(r.Cask)))
 					break
 				}
 			}

@@ -6,6 +6,10 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+### Added
+
+- When a settings file such as `~/.zshrc` holds a key, token or password, `heron capture` lists those lines with their values hidden and offers to save the file without them. Each one is replaced by a comment such as `# heron: secret left out (ANTHROPIC_API_KEY)`; your own file isn't changed. `heron restore` puts each Mac's own secret lines back where the comments are, and leaves the comment where a Mac doesn't have that secret. The choice is saved, so heron asks once per file. Files with a private key block are never saved.
+
 ### Fixed
 
 - `heron capture` now says when it leaves out a whole file because it contains a secret, such as an API key in `~/.zshrc`, and how to keep that line out of synced files. Before, the file was skipped without a word.

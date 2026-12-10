@@ -292,15 +292,12 @@ func (e *Engine) InspectWithWarnings(r recipes.Recipe) ([]Item, []string, error)
 					return
 				}
 			}
-			blocked, rule := e.Policy.Check("", string(b))
-			if !blocked {
-				for _, line := range strings.Split(string(b), "\n") {
-					parts := strings.SplitN(line, "=", 2)
-					if len(parts) == 2 {
-						if blocked, rule = e.Policy.Check(strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])); blocked {
-							break
-						}
-					}
+			blocked, rule := fileBlocked(e.Policy, b)
+			if blocked && excluded[ExclusionID(source, SecretLines)] {
+				// The user chose to save this file without its secret lines.
+				if stripped, _, ok := stripSecrets(e.Policy, source, b); ok {
+					add(source, "[file]", string(stripped))
+					return
 				}
 			}
 			if blocked {
