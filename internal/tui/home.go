@@ -2,10 +2,11 @@ package tui
 
 import (
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -19,7 +20,8 @@ type HomeData struct {
 	Installed   func() ([]manifest.Entry, error)
 	ProfileApps func(string) ([]manifest.Entry, error)
 	Add, Remove func(string, manifest.Entry) error
-	Exe         string
+	// Sync commits and pushes the edits made with Space; heron calls it once, on quit.
+	Sync func() error
 }
 
 type HomeProfile struct{ Name string }
@@ -99,30 +101,10 @@ func homeRowStyle(state homeState) lipgloss.Style {
 
 func homeKey(e manifest.Entry) string { return e.Kind + ":" + e.Name }
 
-// homeCommandArgs returns argv without a shell, keeping names as separate arguments.
-func homeCommandArgs(action, profile string, es []manifest.Entry) []string {
-	var args []string
-	switch action {
-	case "i":
-		args = []string{"land", "--profile", profile}
-	case "r":
-		args = []string{"restore"}
-	case "u":
-		args = []string{"uninstall", "--keep"}
-	case "switch":
-		return []string{"profile", "use", profile}
-	case "s":
-		return []string{"sync"}
-	default:
-		return nil
-	}
-	if len(es) == 0 {
-		return nil
-	}
-	for _, e := range es {
-		args = append(args, e.Name)
-	}
-	return args
+// homeStep is one stage of loading, shown with a spinner as "(2/3)".
+type homeStep struct {
+	label string
+	run   func(*homeLoaded) error
 }
 
 type homeLoaded struct {
@@ -130,9 +112,30 @@ type homeLoaded struct {
 	active    string
 	installed []manifest.Entry
 	apps      map[string][]manifest.Entry
-	err       error
 }
-type homeDone struct{ err error }
+
+// homeProgress reports that step n of the load finished (or failed).
+type homeProgress struct {
+	n    int
+	data homeLoaded
+	err  error
+}
+
+// homePending is a change marked with Space, applied only when the user saves on quit.
+type homePending struct {
+	profile string
+	entry   manifest.Entry
+	add     bool
+}
+
+// homeApplied reports that pending change n was written (or failed).
+type homeApplied struct {
+	n   int
+	err error
+}
+
+// homeSaved is the result of committing and pushing the saved changes.
+type homeSaved struct{ err error }
 
 // Home is the profile/app comparison shown by plain heron.
 type Home struct {
@@ -142,65 +145,97 @@ type Home struct {
 	installed                            []manifest.Entry
 	apps                                 map[string][]manifest.Entry
 	profile, cursor, pane, width, height int
-	marked                               map[string]bool
-	busy, help, filtering                bool
-	filter, notice, confirm              string
-	action                               tea.Cmd
+	steps                                []homeStep
+	step                                 int // index of the running load step; len(steps) when done
+	partial                              homeLoaded
+	busy                                 string // what is running, shown next to the spinner
+	started                              time.Time
+	spin                                 spinner.Model
+	pending                              map[string]homePending // marked with Space, not yet saved
+	order                                []string               // pending keys in the order marked
+	saving                               []homePending          // being written on quit
+	asking, saveFailed                   bool                   // asking = "Save changes?" is shown
+	notice                               string
 	err                                  error
 }
 
 func NewHome(data HomeData) Home {
-	return Home{data: data, width: 80, height: 24, marked: map[string]bool{}, busy: true}
-}
-func (m Home) Init() tea.Cmd { return m.load() }
-func (m Home) load() tea.Cmd {
-	d := m.data
-	return func() tea.Msg {
-		r := homeLoaded{active: "default", apps: map[string][]manifest.Entry{}}
-		if d.Profiles != nil {
-			r.profiles, r.active, r.err = d.Profiles()
-			if r.err != nil {
-				return r
-			}
-		}
-		if r.active == "" {
+	m := Home{data: data, width: 80, height: 24, pending: map[string]homePending{}, spin: spinner.New(spinner.WithSpinner(spinner.Dot)), started: time.Now()}
+	m.steps = []homeStep{
+		{"Reading profiles", func(r *homeLoaded) error {
 			r.active = "default"
-		}
-		if len(r.profiles) == 0 {
-			r.profiles = []HomeProfile{{Name: "default"}}
-		}
-		if d.Installed != nil {
-			r.installed, r.err = d.Installed()
-			if r.err != nil {
-				return r
-			}
-		}
-		for _, p := range r.profiles {
-			if d.ProfileApps != nil {
-				r.apps[p.Name], r.err = d.ProfileApps(p.Name)
-				if r.err != nil {
-					return r
+			if data.Profiles != nil {
+				var err error
+				if r.profiles, r.active, err = data.Profiles(); err != nil {
+					return err
 				}
 			}
-		}
-		return r
+			if r.active == "" {
+				r.active = "default"
+			}
+			if len(r.profiles) == 0 {
+				r.profiles = []HomeProfile{{Name: "default"}}
+			}
+			return nil
+		}},
+		{"Looking at Homebrew and /Applications", func(r *homeLoaded) error {
+			if data.Installed == nil {
+				return nil
+			}
+			var err error
+			r.installed, err = data.Installed()
+			return err
+		}},
+		{"Reading each profile's apps", func(r *homeLoaded) error {
+			r.apps = map[string][]manifest.Entry{}
+			for _, p := range r.profiles {
+				if data.ProfileApps == nil {
+					continue
+				}
+				apps, err := data.ProfileApps(p.Name)
+				if err != nil {
+					return err
+				}
+				r.apps[p.Name] = apps
+			}
+			return nil
+		}},
+	}
+	m.busy = m.steps[0].label
+	return m
+}
+
+func (m Home) Init() tea.Cmd { return tea.Batch(m.spin.Tick, m.runStep(0, homeLoaded{})) }
+
+func (m Home) runStep(n int, r homeLoaded) tea.Cmd {
+	step := m.steps[n]
+	return func() tea.Msg {
+		err := step.run(&r)
+		return homeProgress{n: n, data: r, err: err}
 	}
 }
+
+// load runs every step at once; tests use it to get a loaded model in one message.
+func (m Home) load() tea.Cmd {
+	steps := m.steps
+	return func() tea.Msg {
+		var r homeLoaded
+		for i, s := range steps {
+			if err := s.run(&r); err != nil {
+				return homeProgress{n: i, data: r, err: err}
+			}
+		}
+		return homeProgress{n: len(steps) - 1, data: r}
+	}
+}
+
 func (m Home) profileName() string {
 	if m.profile < len(m.profiles) {
 		return m.profiles[m.profile].Name
 	}
 	return "default"
 }
-func (m Home) rows() []homeRow {
-	var out []homeRow
-	for _, r := range homeRows(m.installed, m.apps[m.profileName()]) {
-		if strings.Contains(strings.ToLower(manifest.Format(r.entry)), strings.ToLower(m.filter)) {
-			out = append(out, r)
-		}
-	}
-	return out
-}
+func (m Home) rows() []homeRow { return homeRows(m.installed, m.apps[m.profileName()]) }
 func (m Home) current() (homeRow, bool) {
 	rows := m.rows()
 	if m.cursor < 0 || m.cursor >= len(rows) {
@@ -209,37 +244,72 @@ func (m Home) current() (homeRow, bool) {
 	return rows[m.cursor], true
 }
 func (m Home) pageSize() int { return max(1, m.height-7) }
-func (m Home) selected(installed bool) []manifest.Entry {
-	var es []manifest.Entry
-	// Marks survive filtering, so batch operations act on every marked app.
-	for _, r := range homeRows(m.installed, m.apps[m.profileName()]) {
-		if (r.state != homeMissing) == installed && r.entry.Kind != "app" && m.marked[homeKey(r.entry)] {
-			es = append(es, r.entry)
-		}
-	}
-	if len(es) == 0 {
-		if r, ok := m.current(); ok && (r.state != homeMissing) == installed && r.entry.Kind != "app" {
-			es = append(es, r.entry)
-		}
-	}
-	return es
+
+func (m Home) pendingKey(profile string, e manifest.Entry) string {
+	return profile + "|" + homeKey(e)
 }
-func (m Home) run(args []string) tea.Cmd {
-	if len(args) == 0 {
-		return nil
+
+// toggle marks or unmarks a change for the highlighted app; nothing is written yet.
+func (m *Home) toggle(r homeRow) {
+	if r.state == homeOutsideProfile && r.entry.Kind == "app" {
+		m.notice = "heron can't install this app: no Homebrew cask matches it."
+		return
 	}
-	return tea.ExecProcess(exec.Command(m.data.Exe, args...), func(err error) tea.Msg { return homeDone{err: err} })
+	k := m.pendingKey(m.profileName(), r.entry)
+	if _, ok := m.pending[k]; ok {
+		delete(m.pending, k)
+		for i, o := range m.order {
+			if o == k {
+				m.order = append(m.order[:i], m.order[i+1:]...)
+				break
+			}
+		}
+	} else {
+		m.pending[k] = homePending{profile: m.profileName(), entry: r.entry, add: r.state == homeOutsideProfile}
+		m.order = append(m.order, k)
+	}
+	m.notice = ""
+	if n := len(m.pending); n > 0 {
+		m.notice = fmt.Sprintf("%d change(s) marked. q asks whether to save them.", n)
+	}
 }
-func (m Home) edit(add bool, e manifest.Entry) tea.Cmd {
-	fn, profile := m.data.Remove, m.profileName()
-	if add {
+
+// apply writes pending change n; Update chains them, then syncs.
+func (m Home) apply(n int) tea.Cmd {
+	p := m.saving[n]
+	fn := m.data.Remove
+	if p.add {
 		fn = m.data.Add
 	}
 	return func() tea.Msg {
 		if fn == nil {
-			return homeDone{err: fmt.Errorf("profile editing is unavailable")}
+			return homeApplied{n: n, err: fmt.Errorf("profile editing is unavailable")}
 		}
-		return homeDone{err: fn(profile, e)}
+		if err := fn(p.profile, p.entry); err != nil {
+			return homeApplied{n: n, err: fmt.Errorf("%s %s: %w", p.profile, p.entry.Name, err)}
+		}
+		return homeApplied{n: n}
+	}
+}
+
+func (m Home) save() (Home, tea.Cmd) {
+	m.asking = false
+	m.saving = nil
+	for _, k := range m.order {
+		m.saving = append(m.saving, m.pending[k])
+	}
+	m.started = time.Now()
+	m.busy = fmt.Sprintf("Saving 1/%d", len(m.saving))
+	return m, tea.Batch(m.spin.Tick, m.apply(0))
+}
+
+func (m Home) sync() tea.Cmd {
+	sync := m.data.Sync
+	return func() tea.Msg {
+		if sync == nil {
+			return homeSaved{}
+		}
+		return homeSaved{err: sync()}
 	}
 }
 
@@ -247,142 +317,94 @@ func (m Home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = v.Width, v.Height
-	case homeLoaded:
-		selected := m.profileName()
-		first := len(m.profiles) == 0
-		m.busy = false
-		if v.err != nil {
-			m.err = v.err
+	case spinner.TickMsg:
+		if m.busy == "" {
 			return m, nil
 		}
-		m.profiles, m.active, m.installed, m.apps = v.profiles, v.active, v.installed, v.apps
-		m.profile = 0
-		if first {
-			selected = m.active
+		var cmd tea.Cmd
+		m.spin, cmd = m.spin.Update(v)
+		return m, cmd
+	case homeProgress:
+		if v.err != nil {
+			m.busy, m.err = "", v.err
+			return m, nil
 		}
+		m.partial = v.data
+		if v.n+1 < len(m.steps) {
+			m.step = v.n + 1
+			m.busy = m.steps[m.step].label
+			return m, m.runStep(m.step, v.data)
+		}
+		m.step, m.busy = len(m.steps), ""
+		m.profiles, m.active, m.installed, m.apps = v.data.profiles, v.data.active, v.data.installed, v.data.apps
+		m.profile = 0
 		for i, p := range m.profiles {
-			if p.Name == selected {
+			if p.Name == m.active {
 				m.profile = i
 			}
 		}
 		m.cursor = moveCursor(m.cursor, len(m.rows()), m.pageSize(), "")
-	case homeDone:
-		m.err = v.err
-		m.marked = map[string]bool{}
-		m.busy = true
-		return m, m.load()
+	case homeApplied:
+		if v.err != nil {
+			m.busy, m.err, m.saveFailed = "", v.err, true
+			m.notice = "Some changes were not saved. Press q to quit."
+			return m, nil
+		}
+		if v.n+1 < len(m.saving) {
+			m.busy = fmt.Sprintf("Saving %d/%d", v.n+2, len(m.saving))
+			return m, m.apply(v.n + 1)
+		}
+		m.busy = "Pushing to GitHub"
+		return m, m.sync()
+	case homeSaved:
+		m.busy = ""
+		if v.err != nil {
+			m.saveFailed, m.err = true, v.err
+			m.notice = "Saved on this Mac; heron sync pushes later. q quits."
+			return m, nil
+		}
+		return m, tea.Quit
 	case tea.KeyMsg:
 		k := v.String()
 		if k == "ctrl+c" {
 			return m, tea.Quit
 		}
-		if m.confirm != "" {
-			action := m.action
-			m.confirm, m.action = "", nil
-			if k == "y" || k == "Y" {
-				m.busy = true
-				return m, action
-			}
+		if m.busy != "" {
 			return m, nil
 		}
-		if m.help {
-			if k == "?" || k == "q" || k == "esc" {
-				m.help = false
-			}
-			return m, nil
-		}
-		if m.filtering {
+		if m.asking {
 			switch k {
-			case "esc":
-				m.filter, m.filtering = "", false
-			case "enter":
-				m.filtering = false
-			case "backspace":
-				r := []rune(m.filter)
-				if len(r) > 0 {
-					m.filter = string(r[:len(r)-1])
-				}
+			case "y", "Y":
+				return m.save()
+			case "n", "N":
+				return m, tea.Quit
 			default:
-				m.filter += string(v.Runes)
+				m.asking = false
 			}
-			m.cursor = 0
 			return m, nil
 		}
+		m.err = nil
 		switch k {
 		case "q", "esc":
-			return m, tea.Quit
-		case "?":
-			m.help = true
-			return m, nil
-		}
-		if m.busy {
-			return m, nil
-		}
-		m.notice, m.err = "", nil
-		switch k {
+			if len(m.pending) == 0 || m.saveFailed {
+				return m, tea.Quit
+			}
+			m.asking = true
 		case "tab", "shift+tab", "left", "right":
 			m.pane = 1 - m.pane
-		case "/":
-			m.filtering = true
-			m.pane = 1
 		case "up", "k", "down", "j", "pgup", "pgdown", "home", "end", "g", "G":
 			if m.pane == 0 {
 				previous := m.profile
 				m.profile = moveCursor(m.profile, len(m.profiles), m.pageSize(), k)
 				if previous != m.profile {
 					m.cursor = 0
-					m.marked = map[string]bool{}
 				}
 			} else {
 				m.cursor = moveCursor(m.cursor, len(m.rows()), m.pageSize(), k)
 			}
-		case "enter":
-			if m.pane == 0 && m.profileName() != m.active {
-				m.confirm = "Switch this Mac to profile " + m.profileName() + "? y/N"
-				m.action = m.run(homeCommandArgs("switch", m.profileName(), nil))
-			}
-		case "s":
-			m.busy = true
-			return m, m.run(homeCommandArgs("s", "", nil))
-		default:
-			if m.pane != 1 {
-				return m, nil
-			}
-			switch k {
-			case "m":
-				if r, ok := m.current(); ok {
-					m.marked[homeKey(r.entry)] = !m.marked[homeKey(r.entry)]
-				}
-			case " ":
-				if r, ok := m.current(); ok {
-					switch r.state {
-					case homeMissing:
-						m.marked[homeKey(r.entry)] = !m.marked[homeKey(r.entry)]
-					case homeOutsideProfile:
-						if r.entry.Kind == "app" {
-							m.notice = "Add an App Store ID or a matching cask with heron catch."
-							break
-						}
-						m.busy = true
-						return m, m.edit(true, r.entry)
-					case homeInProfile:
-						m.confirm = "Remove " + r.entry.Name + " from profile " + m.profileName() + "? y/N"
-						m.action = m.edit(false, r.entry)
-					}
-				}
-			case "i", "r", "u":
-				es := m.selected(k != "i")
-				args := homeCommandArgs(k, m.profileName(), es)
-				if len(args) == 0 {
-					break
-				}
-				if k == "u" {
-					m.confirm = fmt.Sprintf("Uninstall %d app(s) from this Mac? y/N", len(es))
-					m.action = m.run(args)
-				} else {
-					m.busy = true
-					return m, m.run(args)
-				}
+		case " ":
+			if r, ok := m.current(); ok && m.pane == 1 {
+				m.toggle(r)
 			}
 		}
 	}
@@ -393,25 +415,6 @@ func (m Home) View() string {
 	width := max(1, m.width)
 	fit := func(s string, w int) string { return ansi.Truncate(s, max(1, w), "…") }
 	title := lipgloss.NewStyle().Bold(true)
-	if m.help {
-		lines := []string{
-			"heron — profiles and apps", "",
-			"↑↓ / j/k: move; PgUp/PgDn: page; Home/End: top/bottom",
-			"Tab / ← / →: switch panes; Enter: switch this Mac's profile",
-			"Space: add yellow / remove green / mark red for install",
-			"m: mark/unmark an app for batch install, restore or uninstall",
-			"i: install marked red apps, or the highlighted red app",
-			"r: restore settings for marked/highlighted installed apps",
-			"u: uninstall marked/highlighted installed apps (asks y/N)",
-			"s: sync; /: filter apps; Enter: finish filter; Esc: cancel filter",
-			"?: close help; q / Esc / Ctrl+C: quit", "",
-			"Green [x]: in profile; yellow [ ]: outside; red [ ]: not installed",
-		}
-		for i := range lines {
-			lines[i] = fit(lines[i], width)
-		}
-		return strings.Join(lines, "\n") + "\n"
-	}
 	left := min(20, max(8, width/4))
 	right := max(1, width-left-3)
 	rows := m.rows()
@@ -452,9 +455,11 @@ func (m Home) View() string {
 			if row.state == homeInProfile {
 				check = "[x]"
 			}
-			marked := m.marked[homeKey(row.entry)]
-			if row.state == homeMissing && marked {
-				check = "[+]"
+			if p, ok := m.pending[m.pendingKey(m.profileName(), row.entry)]; ok {
+				check = "[-]" // marked to remove
+				if p.add {
+					check = "[+]" // marked to add
+				}
 			}
 			prefix := "  "
 			if i == m.cursor {
@@ -463,9 +468,6 @@ func (m Home) View() string {
 			text := manifest.Format(row.entry)
 			if row.entry.Kind == "app" {
 				text = filepath.Base(row.entry.Name) + " (" + row.entry.AppName + ")"
-			}
-			if marked && row.state != homeMissing {
-				text += " *"
 			}
 			r = homeRowStyle(row.state).Bold(i == m.cursor && m.pane == 1).Render(fit(prefix+check+" "+text, right))
 		} else if n == 0 && len(rows) == 0 {
@@ -476,19 +478,25 @@ func (m Home) View() string {
 	legend := homeRowStyle(homeInProfile).Render("green = in profile") + " · " + homeRowStyle(homeOutsideProfile).Render("yellow = not in profile") + " · " + homeRowStyle(homeMissing).Render("red = not installed")
 	fmt.Fprintln(&b, fit(legend, width))
 	message := m.notice
-	if m.busy {
-		message = "Loading…"
-	}
-	if m.filter != "" || m.filtering {
-		message = "/" + m.filter
+	if m.busy != "" {
+		message = m.spin.View() + " " + m.busy + "…"
+		if m.step < len(m.steps) {
+			message += fmt.Sprintf(" (%d/%d)", m.step+1, len(m.steps))
+		}
+		if secs := int(time.Since(m.started).Seconds()); secs > 0 {
+			message += fmt.Sprintf(" %ds", secs)
+		}
 	}
 	if m.err != nil {
 		message = "Error: " + m.err.Error()
+		if m.notice != "" {
+			message += " · " + m.notice
+		}
 	}
-	if m.confirm != "" {
-		message = m.confirm
+	if m.asking {
+		message = fmt.Sprintf("Save %d change(s) and push to GitHub? y = save · n = discard · Esc = keep editing", len(m.pending))
 	}
 	fmt.Fprintln(&b, fit(message, width))
-	fmt.Fprintln(&b, footer(width, "↑↓ Tab", "Space Edit", "m Mark", "i/r/u", "s Sync", "/ Filter", "? Help", "q Quit"))
+	fmt.Fprintln(&b, footer(width, "↑↓ Move", "Tab Profiles/Apps", "Space Mark [+] add / [-] remove", "q Quit"))
 	return b.String()
 }

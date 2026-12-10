@@ -2,7 +2,6 @@ package main
 
 import (
 	"io"
-	"os"
 	"strings"
 
 	"github.com/themarinafoundry/heron/internal/config"
@@ -12,16 +11,11 @@ import (
 )
 
 func homeData(p config.Paths, bin string) (tui.HomeData, error) {
-	exe, err := os.Executable()
-	if err != nil {
-		return tui.HomeData{}, err
-	}
 	engine, err := syncengine.New(p, runner, io.Discard, strings.NewReader(""))
 	if err != nil {
 		return tui.HomeData{}, err
 	}
 	return tui.HomeData{
-		Exe: exe,
 		Profiles: func() ([]tui.HomeProfile, string, error) {
 			profiles, err := engine.Profiles()
 			if err != nil {
@@ -55,19 +49,15 @@ func homeData(p config.Paths, bin string) (tui.HomeData, error) {
 			if profile != engine.Profile() {
 				return engine.EditProfileApps(profile, []string{manifest.Format(e)}, nil)
 			}
-			if err := manifest.Add(p.Manifest(), e); err != nil {
-				return err
-			}
-			return engine.AutoSync("add")
+			return manifest.Add(p.Manifest(), e)
 		},
 		Remove: func(profile string, e manifest.Entry) error {
 			if profile != engine.Profile() {
 				return engine.EditProfileApps(profile, nil, []string{manifest.Format(e)})
 			}
-			if err := manifest.Remove(p.Manifest(), e.Name, e.Kind); err != nil {
-				return err
-			}
-			return engine.AutoSync("remove")
+			return manifest.Remove(p.Manifest(), e.Name, e.Kind)
 		},
+		// One commit and push for all the edits, when heron quits.
+		Sync: func() error { return engine.AutoSync("profile apps") },
 	}, nil
 }

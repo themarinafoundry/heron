@@ -47,7 +47,7 @@ func TestEditProfileApps(t *testing.T) {
 		t.Fatal("failed edit mutated profile")
 	}
 }
-func TestEditProfileAppsAutoSync(t *testing.T) {
+func TestEditProfileAppsThenAutoSync(t *testing.T) {
 	bare, e, _ := setup(t)
 	choices := profileFixture(t, e)
 	if err := e.CreateProfile("vm", "default", choices); err != nil {
@@ -57,7 +57,13 @@ func TestEditProfileAppsAutoSync(t *testing.T) {
 	if err := e.EditProfileApps("vm", []string{"brew jq"}, []string{"cask orca"}); err != nil {
 		t.Fatal(err)
 	}
+	if e.head() != before {
+		t.Fatal("an edit must not commit by itself")
+	}
+	if err := e.AutoSync("profile apps"); err != nil {
+		t.Fatal(err)
+	}
 	if e.head() == before || gitTest(t, "--git-dir", bare, "rev-parse", "main") != e.head() {
-		t.Fatal("edit did not autosync")
+		t.Fatal("AutoSync did not commit and push the edit")
 	}
 }

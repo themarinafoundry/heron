@@ -9,7 +9,8 @@ import (
 
 // EditProfileApps changes an inactive profile's app list, preserving its order,
 // comments, settings and other data. Inputs are manifest lines; identity is kind/name.
-// The active profile must be edited through heron.txt, which AutoSync packs.
+// The active profile must be edited through heron.txt. It only writes the profile file;
+// call AutoSync to commit and push, once after a batch of edits.
 func (e *Engine) EditProfileApps(name string, add, remove []string) error {
 	if err := validProfile(name); err != nil {
 		return err
@@ -71,8 +72,5 @@ func (e *Engine) EditProfileApps(name string, add, remove []string) error {
 		}
 	}
 	b.Apps = kept
-	if err = e.writeProfile(name, b); err != nil {
-		return err
-	}
-	return e.AutoSync("edit profile " + name + " apps")
+	return e.writeProfile(name, b)
 }

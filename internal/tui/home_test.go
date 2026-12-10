@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/themarinafoundry/heron/internal/manifest"
@@ -36,7 +37,6 @@ func homePress(m Home, key string) (Home, tea.Cmd) {
 func homeFixture(t *testing.T) Home {
 	t.Helper()
 	d := HomeData{
-		Exe: "/path with spaces/heron",
 		Profiles: func() ([]HomeProfile, string, error) {
 			return []HomeProfile{{Name: "default"}, {Name: "vm"}}, "default", nil
 		},
@@ -51,7 +51,7 @@ func homeFixture(t *testing.T) Home {
 		},
 	}
 	m := NewHome(d)
-	next, _ := m.Update(m.Init()())
+	next, _ := m.Update(m.load()())
 	return next.(Home)
 }
 func TestHomeRows(t *testing.T) {
@@ -78,60 +78,135 @@ func TestHomeRows(t *testing.T) {
 		t.Fatal("matched different kinds")
 	}
 }
-func TestHomeSpaceAndConfirmation(t *testing.T) {
+
+// runCmd runs a command and any batch it returns, feeding messages back until none remain.
+func runCmd(t *testing.T, m Home, cmd tea.Cmd) (Home, bool) {
+	t.Helper()
+	quit := false
+	queue := []tea.Cmd{cmd}
+	for len(queue) > 0 {
+		c := queue[0]
+		queue = queue[1:]
+		if c == nil {
+			continue
+		}
+		switch msg := c().(type) {
+		case tea.BatchMsg:
+			queue = append(queue, msg...)
+		case tea.QuitMsg:
+			quit = true
+		case spinner.TickMsg:
+			// the spinner animates forever; one tick is enough
+		default:
+			next, more := m.Update(msg)
+			m = next.(Home)
+			queue = append(queue, more)
+		}
+	}
+	return m, quit
+}
+
+func TestHomeSpaceMarksWithoutWriting(t *testing.T) {
 	m := homeFixture(t)
+	writes := 0
+	m.data.Add = func(string, manifest.Entry) error { writes++; return nil }
+	m.data.Remove = func(string, manifest.Entry) error { writes++; return nil }
 	m.pane = 1
-	var added, removed []string
-	m.data.Add = func(profile string, e manifest.Entry) error { added = append(added, profile+":"+e.Name); return nil }
-	m.data.Remove = func(profile string, e manifest.Entry) error {
-		removed = append(removed, profile+":"+e.Name)
-		return nil
+	m.cursor = 1 // jq: installed, not in the profile
+	m, cmd := homePress(m, " ")
+	if cmd != nil || writes != 0 {
+		t.Fatal("Space must only mark")
 	}
-	m.cursor = 1 // installed outside the profile
-	var cmd tea.Cmd
-	m, cmd = homePress(m, " ")
-	if cmd == nil || !m.busy {
-		t.Fatal("add not queued")
-	}
-	if done := cmd().(homeDone); done.err != nil {
-		t.Fatal(done.err)
-	}
-	if !reflect.DeepEqual(added, []string{"default:jq"}) {
-		t.Fatal(added)
-	}
-	m.busy = false
-	m.cursor = 0
-	m, cmd = homePress(m, " ")
-	if cmd != nil || m.confirm == "" {
-		t.Fatal("remove must confirm")
-	}
-	m, cmd = homePress(m, "n")
-	if cmd != nil || m.confirm != "" || len(removed) > 0 {
-		t.Fatal("decline removed entry")
-	}
+	m.cursor = 0 // zed: in the profile
 	m, _ = homePress(m, " ")
-	m, cmd = homePress(m, "y")
-	if cmd == nil || !m.busy {
-		t.Fatal("confirm did not queue remove")
+	view := m.View()
+	if !strings.Contains(view, "[+] brew jq") || !strings.Contains(view, "[-] cask zed") || !strings.Contains(view, "2 change(s) marked") {
+		t.Fatal(view)
 	}
-	cmd()
-	if !reflect.DeepEqual(removed, []string{"default:zed"}) {
-		t.Fatal(removed)
+	m, _ = homePress(m, " ") // unmark zed
+	if strings.Contains(m.View(), "[-] cask zed") || len(m.pending) != 1 {
+		t.Fatal("unmark")
 	}
-	m.busy = false
-	m.cursor = 2
-	m, cmd = homePress(m, " ")
-	if cmd != nil || !m.marked["cask:ghostty"] {
-		t.Fatal("red row did not mark")
-	}
-	if !strings.Contains(m.View(), "[+]") {
-		t.Fatal(m.View())
-	}
-	m, _ = homePress(m, " ")
-	if m.marked["cask:ghostty"] {
-		t.Fatal("red row did not unmark")
+	// Marks belong to the profile they were made in.
+	m.pane = 0
+	m, _ = homePress(m, "down")
+	if strings.Contains(m.View(), "[+] brew jq") {
+		t.Fatal("vm shows default's marks")
 	}
 }
+
+func TestHomeQuitAsksToSave(t *testing.T) {
+	for _, tc := range []struct {
+		key           string
+		writes, syncs int
+		quit          bool
+	}{{"y", 2, 1, true}, {"n", 0, 0, true}, {"esc", 0, 0, false}} {
+		t.Run(tc.key, func(t *testing.T) {
+			m := homeFixture(t)
+			var got []string
+			syncs := 0
+			m.data.Add = func(p string, e manifest.Entry) error { got = append(got, "+"+p+":"+e.Name); return nil }
+			m.data.Remove = func(p string, e manifest.Entry) error { got = append(got, "-"+p+":"+e.Name); return nil }
+			m.data.Sync = func() error { syncs++; return nil }
+			m.pane = 1
+			m.cursor = 1
+			m, _ = homePress(m, " ")
+			m.cursor = 2 // ghostty: in the profile, not installed
+			m, _ = homePress(m, " ")
+			m, cmd := homePress(m, "q")
+			if cmd != nil || !strings.Contains(m.View(), "Save 2 change(s)") {
+				t.Fatal("q must ask first", m.View())
+			}
+			m, cmd = homePress(m, tc.key)
+			m, quit := runCmd(t, m, cmd)
+			if len(got) != tc.writes || syncs != tc.syncs || quit != tc.quit {
+				t.Fatalf("writes %v syncs %d quit %v", got, syncs, quit)
+			}
+			if tc.key == "y" && (got[0] != "+default:jq" || got[1] != "-default:ghostty") {
+				t.Fatal(got)
+			}
+		})
+	}
+	// Nothing marked: q quits straight away.
+	m := homeFixture(t)
+	if _, cmd := homePress(m, "q"); cmd == nil {
+		t.Fatal("q did not quit")
+	}
+}
+
+func TestHomeSaveFailureKeepsScreen(t *testing.T) {
+	m := homeFixture(t)
+	m.data.Add = func(string, manifest.Entry) error { return nil }
+	m.data.Sync = func() error { return errors.New("no network") }
+	m.pane, m.cursor = 1, 1
+	m, _ = homePress(m, " ")
+	m, _ = homePress(m, "q")
+	m, cmd := homePress(m, "y")
+	m, quit := runCmd(t, m, cmd)
+	if quit || !strings.Contains(m.View(), "no network") || !strings.Contains(m.View(), "heron sync pushes later") {
+		t.Fatal(m.View())
+	}
+	if _, cmd = homePress(m, "q"); cmd == nil {
+		t.Fatal("second q must quit")
+	}
+}
+
+func TestHomeLoadShowsProgress(t *testing.T) {
+	m := NewHome(HomeData{})
+	if v := m.View(); !strings.Contains(v, "Reading profiles… (1/3)") {
+		t.Fatal(v)
+	}
+	next, cmd := m.Update(m.runStep(0, homeLoaded{})())
+	m = next.(Home)
+	if cmd == nil || !strings.Contains(m.View(), "Looking at Homebrew and /Applications… (2/3)") {
+		t.Fatal(m.View())
+	}
+	m, _ = runCmd(t, m, cmd)
+	if m.busy != "" || len(m.profiles) != 1 || m.profileName() != "default" {
+		t.Fatal(m.busy, m.profiles)
+	}
+}
+
 func TestHomeFocusAndProfiles(t *testing.T) {
 	m := homeFixture(t)
 	m, _ = homePress(m, "down")
@@ -143,101 +218,29 @@ func TestHomeFocusAndProfiles(t *testing.T) {
 	if m.pane != 1 || m.profileName() != "vm" || m.cursor != 1 {
 		t.Fatal("wrong pane moved")
 	}
-	m, _ = homePress(m, "left")
-	var cmd tea.Cmd
-	m, cmd = homePress(m, "enter")
-	if cmd != nil || m.confirm != "Switch this Mac to profile vm? y/N" {
-		t.Fatal(m.confirm)
-	}
-	m, cmd = homePress(m, "n")
-	if cmd != nil || m.busy {
-		t.Fatal("declined switch queued")
-	}
-	m, _ = homePress(m, "enter")
-	m, cmd = homePress(m, "y")
-	if cmd == nil || !m.busy {
-		t.Fatal("confirmed switch did not queue")
-	}
 }
-func TestHomeCommandArgs(t *testing.T) {
-	es := []manifest.Entry{homeEntry("cask", "vendor/tap/zed"), homeEntry("brew", "name with spaces")}
-	tests := []struct {
-		action string
-		es     []manifest.Entry
-		want   []string
-	}{
-		{"i", es, []string{"land", "--profile", "vm", "vendor/tap/zed", "name with spaces"}},
-		{"r", es, []string{"restore", "vendor/tap/zed", "name with spaces"}},
-		{"u", es, []string{"uninstall", "--keep", "vendor/tap/zed", "name with spaces"}},
-		{"switch", nil, []string{"profile", "use", "vm"}},
-		{"s", nil, []string{"sync"}}, {"i", nil, nil}, {"r", nil, nil}, {"u", nil, nil},
-	}
-	for _, tt := range tests {
-		if got := homeCommandArgs(tt.action, "vm", tt.es); !reflect.DeepEqual(got, tt.want) {
-			t.Errorf("%s = %q, want %q", tt.action, got, tt.want)
-		}
-	}
-}
-func TestHomeActionsAndMarks(t *testing.T) {
-	for _, key := range []string{"i", "r", "u", "s"} {
-		t.Run(key, func(t *testing.T) {
-			m := homeFixture(t)
-			m.pane = 1
-			if key == "i" {
-				m.cursor = 2
-			}
-			m, cmd := homePress(m, key)
-			if key == "u" {
-				if cmd != nil || m.confirm == "" {
-					t.Fatal("uninstall skipped confirmation")
-				}
-				m, cmd = homePress(m, "y")
-			}
-			if cmd == nil || !m.busy {
-				t.Fatal("command not queued")
-			}
-		})
-	}
-	m := homeFixture(t)
-	m.pane = 1
-	m, _ = homePress(m, "m")
-	m.cursor = 1
-	m, _ = homePress(m, "m")
-	m.cursor = 2
-	if len(m.selected(true)) != 2 || len(m.selected(false)) != 1 {
-		t.Fatal("marked and highlighted selection")
-	}
-	m.filter = "ghostty"
-	if len(m.selected(true)) != 2 {
-		t.Fatal("filter discarded marks")
-	}
-}
-func TestHomeEmptyAndErrors(t *testing.T) {
-	m := NewHome(HomeData{})
-	next, _ := m.Update(m.Init()())
+
+func TestHomeErrors(t *testing.T) {
+	m := NewHome(HomeData{Profiles: func() ([]HomeProfile, string, error) { return nil, "", errors.New("broken") }})
+	next, _ := m.Update(m.load()())
 	m = next.(Home)
-	if len(m.profiles) != 1 || m.profileName() != "default" {
-		t.Fatal(m.profiles)
-	}
-	m.data.Profiles = func() ([]HomeProfile, string, error) { return nil, "", errors.New("broken") }
-	next, _ = m.Update(m.load()())
-	m = next.(Home)
-	if m.err == nil || m.busy {
+	if m.err == nil || m.busy != "" || !strings.Contains(m.View(), "broken") {
 		t.Fatal("load failure not shown")
 	}
 }
-func TestHomeFilterAndLayout(t *testing.T) {
+
+func TestHomeLayout(t *testing.T) {
 	m := homeFixture(t)
-	m, _ = homePress(m, "/")
-	m, _ = homePress(m, "é")
-	m, _ = homePress(m, "backspace")
-	m, _ = homePress(m, "ghostty")
-	m, _ = homePress(m, "enter")
-	if len(m.rows()) != 1 || m.rows()[0].state != homeMissing {
-		t.Fatal("filter")
+	view := m.View()
+	for _, want := range []string{"Space Mark [+] add / [-] remove", "q Quit"} {
+		if !strings.Contains(view, want) {
+			t.Fatal(want, view)
+		}
 	}
-	if view := m.View(); !strings.Contains(view, "m Mark") || !strings.Contains(view, "? Help") || !strings.Contains(view, "s Sync") {
-		t.Fatal("footer keys hidden at 80 columns", view)
+	for _, gone := range []string{"m Mark", "i/r/u", "s Sync", "/ Filter", "? Help"} {
+		if strings.Contains(view, gone) {
+			t.Fatal(gone, view)
+		}
 	}
 	for _, width := range []int{80, 50, 30} {
 		m.width = width
@@ -247,11 +250,11 @@ func TestHomeFilterAndLayout(t *testing.T) {
 			}
 		}
 	}
-	m.filter = ""
-	m.height = 10
+	m.width, m.height = 80, 10
 	for i := 0; i < 25; i++ {
 		m.installed = append(m.installed, homeEntry("brew", strings.Repeat("a", i+1)))
 	}
+	m.pane = 1
 	m.cursor = len(m.rows()) - 1
 	if !strings.Contains(m.View(), "ghostty") || strings.Contains(m.View(), "[x] cask zed") {
 		t.Fatal("cursor did not scroll", m.View())
