@@ -28,11 +28,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # The lines between "## [<version>]" and the next "## [" heading.
+          awk -v v="$version" '/^## \[/ { p = index($0, "## [" v "]") == 1; next } /^\[[^]]+\]: / { next } p' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section for $version. Add '## [$version] - <date>' before tagging."
+            exit 1
+          fi
+          cat notes.md
+
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=(--verify-tag --generate-notes --title "$GITHUB_REF_NAME")
+          flags=(--verify-tag --notes-file notes.md --title "heron ${GITHUB_REF_NAME#v}")
           [[ "$GITHUB_REF_NAME" == *-* ]] && flags+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" "${flags[@]}"
 

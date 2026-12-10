@@ -87,21 +87,20 @@ func (e *Engine) ready() bool {
 	_, err = e.git("remote", "get-url", "origin")
 	return err == nil
 }
+
+const gitignore = `# heron syncs only heron.json. Everything else in this folder is this Mac's
+# expanded copy of it, rebuilt from heron.json after every sync.
+/*
+!/heron.json
+!/.gitignore
+`
+
 func (e *Engine) ignore() error {
 	path := filepath.Join(e.Paths.Config, ".gitignore")
-	b, err := os.ReadFile(path)
-	if err != nil && !os.IsNotExist(err) {
-		return err
+	if b, err := os.ReadFile(path); err == nil && string(b) == gitignore {
+		return nil
 	}
-	for _, s := range []string{".DS_Store", "*.tmp", ".exclude-*", ".heron-*"} {
-		if !strings.Contains("\n"+string(b)+"\n", "\n"+s+"\n") {
-			if len(b) > 0 && b[len(b)-1] != '\n' {
-				b = append(b, '\n')
-			}
-			b = append(b, []byte(s+"\n")...)
-		}
-	}
-	return os.WriteFile(path, b, 0644)
+	return os.WriteFile(path, []byte(gitignore), 0644)
 }
 func (e *Engine) Init(clone, remote, create string) error {
 	n := 0
@@ -128,6 +127,9 @@ func (e *Engine) Init(clone, remote, create string) error {
 			return fmt.Errorf("clone: %w", err)
 		}
 		if err = e.ignore(); err != nil {
+			return err
+		}
+		if err = e.unpack("sync"); err != nil {
 			return err
 		}
 		return e.save(e.head())
@@ -240,6 +242,30 @@ func (e *Engine) checkFile(path string, data []byte) []string {
 	return issues
 }
 func (e *Engine) commit(reason string) error {
+	if err := e.pack(); err != nil {
+		return err
+	}
+	if err := e.ignore(); err != nil {
+		return err
+	}
+	// Repositories from before heron.json tracked the folder itself. Stop tracking those
+	// files; they stay on disk as this Mac's copy and are now carried inside heron.json.
+	tracked, err := e.git("ls-files", "-z")
+	if err != nil {
+		return err
+	}
+	var old []string
+	for _, name := range strings.Split(tracked, "\x00") {
+		if name != "" && name != RepoFile && name != ".gitignore" {
+			old = append(old, name)
+		}
+	}
+	if len(old) > 0 {
+		if _, err = e.git(append([]string{"rm", "-q", "--cached", "--"}, old...)...); err != nil {
+			return err
+		}
+		reason = "move to heron.json"
+	}
 	if _, err := e.git("add", "-A"); err != nil {
 		return err
 	}
@@ -263,6 +289,13 @@ func (e *Engine) commit(reason string) error {
 		data, er := e.Runner.Run("git", "-C", e.Paths.Config, "show", ":"+name)
 		if er != nil {
 			return er
+		}
+		if name == RepoFile {
+			// Checked file by file, as the folder it expands to.
+			if _, er = e.expand(data); er != nil {
+				issues = append(issues, RepoFile+": "+er.Error())
+			}
+			continue
 		}
 		issues = append(issues, e.checkFile(name, data)...)
 	}
@@ -579,17 +612,22 @@ func (e *Engine) Incoming() (Incoming, error) {
 	if log != "" {
 		in.Log = strings.Split(log, "\n")
 	}
-	names, err := e.git("diff", "--name-only", "-z", base, remote)
+	// Compare the expanded files, so review shows settings file by file, not one JSON diff.
+	baseFiles, err := e.filesAt(base)
 	if err != nil {
 		return Incoming{}, err
 	}
+	remoteFiles, err := e.filesAt(remote)
+	if err != nil {
+		return Incoming{}, err
+	}
+	added, changed, removed := changes(baseFiles, remoteFiles)
+	names := append(append(added, changed...), removed...)
+	sort.Strings(names)
 	var high, medium, low []string
 	apps, preferences := false, false
-	for _, path := range strings.Split(names, "\x00") {
-		if path == "" {
-			continue
-		}
-		old, newData := e.show(base, path), e.show(remote, path)
+	for _, path := range names {
+		old, newData := baseFiles[path], remoteFiles[path]
 		if path == "heron.txt" || path == "baton.txt" || path == "apps.txt" || strings.HasPrefix(path, "machines/") { // baton.txt, apps.txt: earlier names
 			apps = true
 			oldLines := map[string]bool{}
@@ -765,15 +803,11 @@ func (e *Engine) Accept(in Incoming) error {
 		if _, err = e.git("merge", "--ff-only", "origin/main"); err != nil {
 			return fmt.Errorf("fast-forward failed: %w", err)
 		}
-	} else {
-		if _, err = e.git("rebase", "origin/main"); err != nil {
-			conflicts, _ := e.git("diff", "--name-only", "--diff-filter=U")
-			_, abortErr := e.git("rebase", "--abort")
-			if abortErr != nil {
-				return fmt.Errorf("rebase failed; abort also failed: %v; resolve manually; conflicts: %s", abortErr, conflicts)
-			}
-			return fmt.Errorf("rebase conflict (aborted): %s\nResolve the conflicting files and run heron sync review again", conflicts)
-		}
+	} else if err = e.mergeIncoming(remote); err != nil {
+		return err
+	}
+	if err = e.unpack("sync"); err != nil {
+		return err
 	}
 	if err = e.save(remote); err != nil {
 		return err
@@ -782,6 +816,64 @@ func (e *Engine) Accept(in Incoming) error {
 		if err = e.push(); err != nil {
 			fmt.Fprintln(e.Out, "committed locally; will push on next sync")
 		}
+	}
+	return nil
+}
+
+// mergeIncoming merges the reviewed revision into local commits file by file (see merge3)
+// and records the result as a merge commit holding the merged heron.json.
+func (e *Engine) mergeIncoming(remote string) error {
+	base, err := e.git("merge-base", "HEAD", remote)
+	if err != nil {
+		return fmt.Errorf("no common ancestor with origin/main")
+	}
+	baseFiles, err := e.filesAt(base)
+	if err != nil {
+		return err
+	}
+	localFiles, err := e.filesAt("HEAD")
+	if err != nil {
+		return err
+	}
+	remoteFiles, err := e.filesAt(remote)
+	if err != nil {
+		return err
+	}
+	merged, conflicts := merge3(baseFiles, localFiles, remoteFiles)
+	if len(conflicts) > 0 {
+		return fmt.Errorf("conflict: both Macs changed %s\nCapture or restore on one Mac so they match, then run heron sync review again", strings.Join(conflicts, ", "))
+	}
+	if err = e.screen(merged); err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	b, _, err := toBundle(merged, home)
+	if err != nil {
+		return err
+	}
+	data, err := encodeBundle(b)
+	if err != nil {
+		return err
+	}
+	// Record both histories; the tree is set to the merged heron.json below.
+	if _, err = e.git("merge", "-s", "ours", "--no-commit", "--no-ff", remote); err != nil {
+		_, _ = e.git("merge", "--abort")
+		return fmt.Errorf("merge: %w", err)
+	}
+	if err = writeAtomic(filepath.Join(e.Paths.Config, RepoFile), data, 0644); err == nil {
+		_, err = e.git("add", "--", RepoFile)
+	}
+	if err == nil {
+		host, _ := os.Hostname()
+		_, err = e.git("commit", "-q", "-m", fmt.Sprintf("heron: merge (%s)", strings.Split(host, ".")[0]))
+	}
+	if err != nil {
+		_, _ = e.git("merge", "--abort")
+		_, _ = e.git("checkout", "HEAD", "--", RepoFile)
+		return fmt.Errorf("merge: %w", err)
 	}
 	return nil
 }

@@ -65,7 +65,7 @@ That's it. Add `--dry-run` to `capture`, `land` or `restore` to preview first.
 
 ### Without Git: copy one file
 
-Skip step 3 and carry a single JSON file instead (AirDrop, USB, email):
+Skip step 3 and carry `heron.json`, the same file Git sync uses (AirDrop, USB, email):
 
 ```sh
 heron export ~/Desktop/heron.json      # on the Mac you already use, after capture
@@ -160,7 +160,7 @@ mas     497799835 Xcode
 
 Kinds are `tap`, `brew`, `cask` and `mas` (App Store), plus `vscode`, `go`, `cargo`, `npm` and `uv`. `+settings` syncs the app's settings and `+service` starts a formula as a background service.
 
-Everything heron syncs lives in `~/.config/heron/`. That folder is the Git repository, and it's what `heron export` packs into one file.
+The Git repository tracks only `heron.json` and `.gitignore`. `heron.json` uses the same format as `heron export`, without the export timestamp. `~/.config/heron/` is this Mac's expanded working copy. heron packs it into `heron.json` before each commit and unpacks incoming changes after clone or acceptance, backing up replaced files to `~/.local/state/heron/backups/sync/<time>/`. Edit `heron.txt` by hand, not `heron.json`: heron regenerates it.
 
 ## Build from source
 
@@ -171,6 +171,10 @@ make install    # installs ~/.local/bin/heron
 ```
 
 Or `go install github.com/themarinafoundry/heron/cmd/heron@latest`. Needs [Go](https://go.dev/dl/) 1.21 or newer.
+
+## Changes
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 ## Contributing
 

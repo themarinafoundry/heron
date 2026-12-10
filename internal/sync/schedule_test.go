@@ -48,7 +48,7 @@ func TestCheckFetchOnlyAndNotifications(t *testing.T) {
 		}
 	}
 	check(0, 0)
-	write(t, a, "one.txt", "one\n")
+	write(t, a, "machines/one.txt", "cask one\n")
 	if err := a.AutoSync("one"); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestCheckFetchOnlyAndNotifications(t *testing.T) {
 		t.Fatal(got)
 	}
 	check(1, 1)
-	write(t, a, "two.txt", "two\n")
+	write(t, a, "machines/two.txt", "cask two\n")
 	if err := a.AutoSync("two"); err != nil {
 		t.Fatal(err)
 	}

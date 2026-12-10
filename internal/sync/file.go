@@ -295,12 +295,92 @@ func (e *Engine) screen(files map[string][]byte) error {
 	return nil
 }
 
-// Export writes the configuration folder to one JSON file ("-" for standard output).
-func (e *Engine) Export(dest string) error {
+// RepoFile is the one file the sync repository tracks. Everything else in the configuration
+// folder is this Mac's expanded copy of it, which capture, restore and the Settings tab use.
+const RepoFile = "heron.json"
+
+// snapshot packs the configuration folder into a bundle after the policy check.
+func (e *Engine) snapshot() (Bundle, error) {
 	home, err := os.UserHomeDir()
+	if err != nil {
+		return Bundle{}, err
+	}
+	files, err := e.folder()
+	if err != nil {
+		return Bundle{}, err
+	}
+	if err = e.screen(files); err != nil {
+		return Bundle{}, err
+	}
+	b, skipped, err := toBundle(files, home)
+	for _, s := range skipped {
+		fmt.Fprintf(e.Out, "warning: %s: not a settings file heron knows, not synced\n", s)
+	}
+	return b, err
+}
+
+func encodeBundle(b Bundle) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	err := enc.Encode(b)
+	return buf.Bytes(), err
+}
+
+func decodeBundle(data []byte) (Bundle, error) {
+	var b Bundle
+	if len(data) > maxBundle {
+		return b, fmt.Errorf("larger than 64 MiB")
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&b); err != nil {
+		return b, err
+	}
+	if dec.More() {
+		return b, fmt.Errorf("unexpected data after the JSON object")
+	}
+	return b, nil
+}
+
+// expand turns heron.json data into folder files, validated and policy-checked.
+func (e *Engine) expand(data []byte) (map[string][]byte, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	b, err := decodeBundle(data)
+	if err != nil {
+		return nil, fmt.Errorf("not a heron file: %w", err)
+	}
+	files, err := b.files(home)
+	if err != nil {
+		return nil, err
+	}
+	return files, e.screen(files)
+}
+
+// pack writes heron.json from the folder. It is the same file heron export writes,
+// without the export time, so an unchanged folder gives an unchanged file.
+func (e *Engine) pack() error {
+	b, err := e.snapshot()
 	if err != nil {
 		return err
 	}
+	data, err := encodeBundle(b)
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(e.Paths.Config, RepoFile)
+	if old, err := os.ReadFile(p); err == nil && bytes.Equal(old, data) {
+		return nil
+	}
+	return writeAtomic(p, data, 0644)
+}
+
+// Export writes the configuration folder to one JSON file ("-" for standard output).
+func (e *Engine) Export(dest string) error {
 	files, err := e.folder()
 	if err != nil {
 		return err
@@ -308,29 +388,20 @@ func (e *Engine) Export(dest string) error {
 	if len(files) == 0 {
 		return fmt.Errorf("nothing to export in %s; run heron import and heron capture first", e.Paths.Config)
 	}
-	if err = e.screen(files); err != nil {
-		return err
-	}
-	b, skipped, err := toBundle(files, home)
+	b, err := e.snapshot()
 	if err != nil {
 		return err
 	}
 	b.Exported = time.Now().UTC().Format(time.RFC3339)
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err = enc.Encode(b); err != nil {
+	data, err := encodeBundle(b)
+	if err != nil {
 		return err
-	}
-	for _, s := range skipped {
-		fmt.Fprintf(os.Stderr, "warning: %s: not a settings file heron knows, left out\n", s)
 	}
 	if dest == "-" {
-		_, err = e.Out.Write(buf.Bytes())
+		_, err = e.Out.Write(data)
 		return err
 	}
-	if err = writeAtomic(dest, buf.Bytes(), 0600); err != nil {
+	if err = writeAtomic(dest, data, 0600); err != nil {
 		return err
 	}
 	fmt.Fprintf(e.Out, "Exported %d apps and settings for %d apps to %s\n", countApps(b.Apps), len(b.Settings), dest)
@@ -348,49 +419,8 @@ func countApps(l []string) int {
 	return n
 }
 
-// Import replaces the configuration folder's contents with a heron file, after showing
-// what changes and asking. Files it replaces or removes are backed up first.
-func (e *Engine) Import(src string, yes bool) error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	var r io.Reader = e.In
-	if src != "-" {
-		f, err := os.Open(src)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		r = f
-	} else if !yes {
-		return fmt.Errorf("reading from standard input needs --yes")
-	}
-	data, err := io.ReadAll(io.LimitReader(r, maxBundle+1))
-	if err != nil {
-		return err
-	}
-	if len(data) > maxBundle {
-		return fmt.Errorf("%s is larger than 64 MiB", src)
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	var b Bundle
-	if err = dec.Decode(&b); err != nil {
-		return fmt.Errorf("%s is not a heron file: %w", src, err)
-	}
-	want, err := b.files(home)
-	if err != nil {
-		return err
-	}
-	if err = e.screen(want); err != nil {
-		return err
-	}
-	have, err := e.folder()
-	if err != nil {
-		return err
-	}
-	var added, changed, removed []string
+// changes lists what turning have into want adds, changes and removes, sorted.
+func changes(have, want map[string][]byte) (added, changed, removed []string) {
 	for rel, d := range want {
 		if old, ok := have[rel]; !ok {
 			added = append(added, rel)
@@ -403,23 +433,21 @@ func (e *Engine) Import(src string, yes bool) error {
 			removed = append(removed, rel)
 		}
 	}
-	if len(added)+len(changed)+len(removed) == 0 {
-		fmt.Fprintln(e.Out, "Already up to date.")
-		return nil
-	}
 	sort.Strings(added)
 	sort.Strings(changed)
 	sort.Strings(removed)
-	e.preview(src, b, have, added, changed, removed)
-	if !yes {
-		fmt.Fprintf(e.Out, "Apply to %s? y/N ", e.Paths.Config)
-		answer, _ := bufio.NewReader(e.In).ReadString('\n')
-		if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
-			fmt.Fprintln(e.Out, "Nothing changed.")
-			return nil
-		}
+	return
+}
+
+// mirror makes the folder match want, backing up what it replaces or removes under
+// backups/<kind>/<time>/ in the state folder.
+func (e *Engine) mirror(want map[string][]byte, kind string) error {
+	have, err := e.folder()
+	if err != nil {
+		return err
 	}
-	backup := filepath.Join(e.Paths.State, "backups", "import", time.Now().UTC().Format("20060102T150405Z"))
+	added, changed, removed := changes(have, want)
+	backup := filepath.Join(e.Paths.State, "backups", kind, time.Now().UTC().Format("20060102T150405.000Z"))
 	for _, rel := range append(append([]string{}, changed...), removed...) {
 		if err = writeAtomic(filepath.Join(backup, filepath.FromSlash(rel)), have[rel], 0600); err != nil {
 			return fmt.Errorf("backup: %w", err)
@@ -439,6 +467,73 @@ func (e *Engine) Import(src string, yes bool) error {
 	}
 	if len(changed)+len(removed) > 0 {
 		fmt.Fprintln(e.Out, "Previous files backed up to", backup)
+	}
+	return nil
+}
+
+// unpack expands the repository's heron.json into the folder.
+func (e *Engine) unpack(kind string) error {
+	data, err := os.ReadFile(filepath.Join(e.Paths.Config, RepoFile))
+	if os.IsNotExist(err) {
+		return nil // a repository from before heron.json; its files are already in place
+	}
+	if err != nil {
+		return err
+	}
+	want, err := e.expand(data)
+	if err != nil {
+		return fmt.Errorf("%s: %w", RepoFile, err)
+	}
+	return e.mirror(want, kind)
+}
+
+// Import replaces the configuration folder's contents with a heron file, after showing
+// what changes and asking. Files it replaces or removes are backed up first. With Git
+// sync set up, the result is committed and pushed like any other change.
+func (e *Engine) Import(src string, yes bool) error {
+	var r io.Reader = e.In
+	if src != "-" {
+		f, err := os.Open(src)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		r = f
+	} else if !yes {
+		return fmt.Errorf("reading from standard input needs --yes")
+	}
+	data, err := io.ReadAll(io.LimitReader(r, maxBundle+1))
+	if err != nil {
+		return err
+	}
+	b, err := decodeBundle(data)
+	if err != nil {
+		return fmt.Errorf("%s is not a heron file: %w", src, err)
+	}
+	want, err := e.expand(data)
+	if err != nil {
+		return err
+	}
+	have, err := e.folder()
+	if err != nil {
+		return err
+	}
+	added, changed, removed := changes(have, want)
+	if len(added)+len(changed)+len(removed) == 0 {
+		fmt.Fprintln(e.Out, "Already up to date.")
+		return nil
+	}
+	e.preview(src, b, have, added, changed, removed)
+	if !yes {
+		fmt.Fprintf(e.Out, "Apply to %s? y/N ", e.Paths.Config)
+		answer, _ := bufio.NewReader(e.In).ReadString('\n')
+		if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
+			fmt.Fprintln(e.Out, "Nothing changed.")
+			return nil
+		}
+	}
+	if err = e.mirror(want, "import"); err != nil {
+		return err
 	}
 	if err = e.AutoSync("import " + filepath.Base(src)); err != nil {
 		return err

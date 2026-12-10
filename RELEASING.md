@@ -13,17 +13,16 @@ Ship an automatic migration with any format change when you can.
 ## Steps
 
 1. Make sure CI is green on `main`.
-2. Tag and push:
+2. In [CHANGELOG.md](CHANGELOG.md), rename `## [Unreleased]` to `## [0.2.0] - <date>`, add a fresh empty `## [Unreleased]` above it, and update the compare links at the bottom. Write for people who use heron: what they can do now, what changed, and anything they must do (mark it **Breaking**).
+3. Commit, then tag and push:
 
    ```sh
    git checkout main && git pull
-   git tag -a v0.2.0 -m "v0.2.0"
-   git push origin v0.2.0
+   git tag -a v0.2.0 -m "heron 0.2.0"
+   git push origin main v0.2.0
    ```
 
-3. The [Release workflow](.github/workflows/release.yml) runs the tests on macOS, creates the GitHub release with generated notes, and updates `Formula/heron.rb` in [themarinafoundry/homebrew-tap](https://github.com/themarinafoundry/homebrew-tap). Tags with a hyphen (`v0.2.0-rc.1`) become pre-releases and leave the formula alone.
-4. Check: `brew update && brew upgrade heron && heron --version`.
-
-Label pull requests `recipe`, `enhancement` or `bug` so they land in the right section of the release notes.
+4. The [Release workflow](.github/workflows/release.yml) runs the tests on macOS, creates the GitHub release with that version's CHANGELOG section as its notes (it fails if the section is missing), and updates `Formula/heron.rb` in [themarinafoundry/homebrew-tap](https://github.com/themarinafoundry/homebrew-tap). Tags with a hyphen (`v0.2.0-rc.1`) become pre-releases and leave the formula alone.
+5. Check: `brew update && brew upgrade heron && heron --version`.
 
 The tap update needs a `HOMEBREW_TAP_TOKEN` secret in this repository: a fine-grained token with **Contents: read and write** on `themarinafoundry/homebrew-tap` only. Without it, the workflow prints the formula and you copy it to the tap by hand.

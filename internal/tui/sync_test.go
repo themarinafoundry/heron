@@ -64,7 +64,7 @@ func TestSyncTabReview(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	a, b := syncFixture(t)
 	putSyncFile(t, a, "heron.txt", "tap third/party\n")
-	putSyncFile(t, a, "settings/app/prefs.json", `{"theme":"dark"}`)
+	putSyncFile(t, a, "settings/app/home/.config/app/prefs.json", `{"theme":"dark"}`)
 	putSyncFile(t, a, "settings/app/exclude.txt", "section :: key\n")
 	if err := a.AutoSync("change"); err != nil {
 		t.Fatal(err)
