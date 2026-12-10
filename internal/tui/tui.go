@@ -435,7 +435,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 							os.Remove(name)
 							return func() tea.Msg { return completed{err: e} }
 						}
-						c := exec.Command(m.data.Bin, "bundle", "install", "--file="+name, "--no-upgrade")
+						c := exec.Command(m.data.Bin, "bundle", "install", "--verbose", "--file="+name, "--no-upgrade")
 						c.Env = append(os.Environ(), "HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ENV_HINTS=1")
 						return tea.ExecProcess(c, func(err error) tea.Msg { os.Remove(name); return completed{err: err} })
 					}

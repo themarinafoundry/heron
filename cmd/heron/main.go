@@ -293,6 +293,9 @@ func root() (*cobra.Command, error) {
 
 		var candidates []scan.App
 		if only != "brew" {
+			if !dry {
+				fmt.Println(ui.Dim("Looking for apps installed outside Homebrew…"))
+			}
 			apps, err := scan.Apps(runner, bin, p.State)
 			if err != nil {
 				return err
@@ -366,7 +369,26 @@ func root() (*cobra.Command, error) {
 				}
 				install = append(install, x)
 			}
-			if len(install) > 0 && brew.Confirm("Install manifest entries with Homebrew?") {
+			if len(install) > 0 {
+				fmt.Println(ui.Dim("Checking what's already installed…"))
+				if items, err := status.Plan(runner, bin, install, trusted, nil); err == nil {
+					var missing []string
+					installed := 0
+					for _, it := range items {
+						switch it.Status {
+						case "missing":
+							missing = append(missing, it.Name)
+						case "installed":
+							installed++
+						}
+					}
+					if len(missing) > 0 {
+						fmt.Printf("%s %s\n", ui.Warn(fmt.Sprintf("To install (%d):", len(missing))), strings.Join(missing, ", "))
+					}
+					fmt.Println(ui.Dim(fmt.Sprintf("%d already installed; Homebrew skips those.", installed)))
+				}
+			}
+			if len(install) > 0 && brew.Confirm("Run brew bundle now? Homebrew shows its progress as it goes") {
 				f, err := os.CreateTemp("", "heron-Brewfile-*")
 				if err != nil {
 					return err
@@ -379,9 +401,11 @@ func root() (*cobra.Command, error) {
 				if err = f.Close(); err != nil {
 					return err
 				}
-				if err = runner.Interactive(bin, "bundle", "install", "--file="+f.Name(), "--no-upgrade"); err != nil {
+				// --verbose shows Homebrew's own download and install progress.
+				if err = runner.Interactive(bin, "bundle", "install", "--verbose", "--file="+f.Name(), "--no-upgrade"); err != nil {
 					return err
 				}
+				fmt.Println(ui.OK("✓ Homebrew finished installing."))
 			}
 		}
 		for _, app := range candidates {

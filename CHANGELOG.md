@@ -12,6 +12,7 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 - `heron land` no longer stops when a third-party tap isn't trusted on this Mac. It lists each untrusted tap with what needs it and a link to its source, and asks about each one: `y` trusts it, `n` skips it, `a` trusts all the rest, `q` stops asking. It runs `brew trust --tap` for the ones you accept, installs everything else, and lists what it left out. `heron land --dry-run` names the taps that still need trusting.
 - `heron trust <tap>` shows the tap's source before asking.
+- `heron land` shows progress: what it's checking, which apps it will install and how many are already there, then Homebrew's own download and install progress (`brew bundle --verbose`). Installing from the terminal interface shows Homebrew's progress too.
 - Colour in the terminal: warnings in yellow, names in cyan, success in green, skipped items and `Error:` in red. Colour is off when output isn't a terminal or `NO_COLOR` is set.
 
 ## [0.2.2] - 2026-12-10
