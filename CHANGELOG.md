@@ -6,6 +6,14 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `heron` opens a new main screen. Profiles are on the left, with the one this Mac uses in green. Every app on this Mac is on the right, compared with the selected profile: green `[x]` is in the profile, yellow `[ ]` is not, red is in the profile but not installed here. Space marks an app to add (`[+]`) or remove (`[-]`); nothing changes until you quit, when heron asks whether to save. Saving writes the changes, then commits and pushes once. A spinner with a progress bar shows while it loads.
+- **Breaking:** `heron sync` (also `heron fly`) opens a sync screen: what differs between this Mac and GitHub, lines only on this Mac in green (`+`) and lines only on GitHub in red (`-`). `p` pushes (saving app settings first), `l` pulls and then offers to install new apps and restore settings. The first time, it connects to GitHub from the same screen. Without a terminal, `heron sync` works as before.
+- **Breaking:** the default profile moves from `heron.json` to `profiles/default.json`, next to the other profiles. heron moves it the first time it commits. Update heron on every Mac before syncing: older versions can't find the moved file.
+- Help shows only `heron`, `import`, `export`, `profile create`, `profile delete`, `profile use` and `sync`. The other commands still work, for scripts and for the screens that use them, but are hidden.
+- Every screen uses the same keys to leave: `q` quits, `Esc` goes back.
+
 ### Added
 
 - When a settings file such as `~/.zshrc` holds a key, token or password, `heron capture` lists those lines with their values hidden and offers to save the file without them. Each one is replaced by a comment such as `# heron: secret left out (ANTHROPIC_API_KEY)`; your own file isn't changed. `heron restore` puts each Mac's own secret lines back where the comments are, and leaves the comment where a Mac doesn't have that secret. The choice is saved, so heron asks once per file. Files with a private key block are never saved.

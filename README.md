@@ -144,31 +144,19 @@ This is saved in `~/.config/heron/app-settings.toml`, which you can also edit by
 
 ## Commands
 
-| Command | Also works as | What it does |
-| --- | --- | --- |
-| `heron` | | Open the terminal interface |
-| `heron import` | | Create the list from what's installed |
-| `heron export <file>` | | Write the list and captured settings to one JSON file |
-| `heron import <file>` | | Load a file made with `export` |
-| `heron capture [app...]` | | Save app settings |
-| `heron sync init` | | Connect to GitHub (`--create`, `--clone` or `--remote`) |
-| `heron land [app...]` | `apply` | Install apps from the list: choose, `--all`, or name them |
-| `heron restore [app...]` | | Bring saved settings into this Mac |
-| `heron survey` | `plan` | Preview what `land` would do |
-| `heron catch <kind> <app>` | `add` | Add an app to the list |
-| `heron release <app>` | `remove` | Remove an app from the list |
-| `heron uninstall <app>...` | | Uninstall apps from this Mac (`--release` also takes them off the list) |
-| `heron hunt` | `scan` | Find apps installed on this Mac |
-| `heron drift` | | Apps on this Mac that aren't in the list |
-| `heron diff [app...]` | | Compare saved settings with this Mac |
-| `heron settings <app>` | | Show an app's settings |
-| `heron sync review` | | Review and accept changes from other Macs |
-| `heron sync schedule` | | Check for changes in the background |
-| `heron profile` | | List profiles (`create`, `use`, `delete`) |
-| `heron adopt <cask>` | | Let Homebrew manage an app you installed by hand |
-| `heron doctor` | | Check Homebrew |
+| Command | What it does |
+| --- | --- |
+| `heron` | Compare this Mac's apps with a profile; Space marks apps to add or remove |
+| `heron sync` (or `heron fly`) | See what differs from GitHub, then push or pull |
+| `heron import [file]` | Create the list from what's installed, or load a file made with `export` |
+| `heron export <file>` | Write the list and captured settings to one JSON file |
+| `heron profile create <name>` | Make a profile from some of your apps |
+| `heron profile use <name>` | Switch this Mac to a profile |
+| `heron profile delete <name>` | Delete a profile (not `default`) |
 
-Run `heron <command> --help` for all flags.
+Every screen uses the same keys: ↑↓ to move, `q` to quit, `Esc` to go back.
+
+The older commands (`land`, `restore`, `capture`, `uninstall`, `catch`, `release`, `trust`, `doctor`, `sync init`/`review`/`status` and others) still work for scripts but are no longer listed. Run `heron <command> --help` for their flags.
 
 ## The app list
 
