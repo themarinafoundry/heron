@@ -434,10 +434,13 @@ func (e *Engine) Status() error {
 				return e.save(e.head())
 			}
 			fmt.Fprintln(e.Out, "committed locally; will push on next sync")
+		} else {
+			fmt.Fprintln(e.Out, "Not pushed yet: another Mac pushed first. Run heron sync review to bring its changes in; heron pushes after you accept.")
 		}
 	}
 	return nil
 }
+
 func (e *Engine) show(rev, path string) []byte {
 	b, err := e.Runner.Run("git", "-C", e.Paths.Config, "show", rev+":"+path)
 	if err != nil {
@@ -797,6 +800,9 @@ func (e *Engine) Review(yes bool) error {
 			}
 		}
 	}
+	if len(in.Groups.High)+len(in.Groups.Medium)+len(in.Groups.Low) == 0 {
+		fmt.Fprintf(e.Out, "%d incoming commit(s) change nothing on this Mac: it already has the same apps and settings.\nAccepting joins the two histories so heron can push your own changes.\n", in.Count)
+	}
 	if !yes {
 		fmt.Fprint(e.Out, "Accept these changes? y/N ")
 		answer, _ := bufio.NewReader(e.In).ReadString('\n')
@@ -855,6 +861,8 @@ func (e *Engine) Accept(in Incoming) error {
 	if local != "0" {
 		if err = e.push(); err != nil {
 			fmt.Fprintln(e.Out, "committed locally; will push on next sync")
+		} else {
+			fmt.Fprintln(e.Out, "Pushed to origin.")
 		}
 	}
 	return nil

@@ -12,6 +12,7 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ### Fixed
 
+- When another Mac pushed first, `heron sync` now says so and tells you to run `heron sync review`, instead of only reporting a commit as not pushed. If the incoming commits change nothing on this Mac, review says that accepting just joins the two histories, and after accepting it says when it has pushed.
 - `heron capture` now says when it leaves out a whole file because it contains a secret, such as an API key in `~/.zshrc`, and how to keep that line out of synced files. Before, the file was skipped without a word.
 
 ## [0.2.3] - 2026-12-10
