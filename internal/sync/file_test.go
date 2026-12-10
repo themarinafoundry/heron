@@ -89,6 +89,40 @@ func TestExportImportRoundTrip(t *testing.T) {
 	}
 }
 
+func TestExportImportDefaultProfileWithSync(t *testing.T) {
+	_, src, _ := setup(t)
+	write(t, src, "heron.txt", "cask zed\n")
+	write(t, src, "settings/zsh/home/.zshrc", "setopt auto_cd\n")
+	file := filepath.Join(t.TempDir(), "heron.json")
+	if err := src.ExportProfile("", file); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := decodeBundle(profileReadFile(t, file))
+	if err != nil || exported.Exported == "" || exported.Heron != FileVersion {
+		t.Fatalf("export format changed: %+v, %v", exported, err)
+	}
+	bare, dst, _ := setup(t)
+	if err := dst.ImportProfile(file, "default", true); err != nil {
+		t.Fatal(err)
+	}
+	imported := profileReadBundle(t, dst, "default")
+	exported.Exported = ""
+	want, err := encodeBundle(exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := encodeBundle(imported)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("default import = %s, %v; want %s", got, err, want)
+	}
+	if got := gitTest(t, "--git-dir", bare, "ls-tree", "-r", "--name-only", "main"); got != ".gitignore\nprofiles/default.json" {
+		t.Fatalf("import synced wrong files:\n%s", got)
+	}
+	if got := string(profileReadFile(t, filepath.Join(dst.Paths.Config, "heron.txt"))); got != "cask zed\n" {
+		t.Fatalf("default import apps = %q", got)
+	}
+}
+
 func TestImportDeclinedChangesNothing(t *testing.T) {
 	src, _ := fileEngine(t, "")
 	writeTree(t, src.Paths.Config, map[string]string{"heron.txt": "cask zed\n"})

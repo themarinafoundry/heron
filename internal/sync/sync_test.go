@@ -319,21 +319,135 @@ func tracked(t *testing.T, e *Engine) string {
 	return gitTest(t, "-C", e.Paths.Config, "ls-files")
 }
 
-func TestRepoTracksOnlyHeronJSON(t *testing.T) {
+func TestInitCreatesDefaultProfile(t *testing.T) {
+	_, e, _ := setup(t)
+	if got := tracked(t, e); got != ".gitignore\nprofiles/default.json" {
+		t.Fatalf("fresh repository files:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(e.Paths.Config, "heron.json")); !os.IsNotExist(err) {
+		t.Fatalf("fresh repository has a legacy profile: %v", err)
+	}
+	if b := profileReadBundle(t, e, "default"); b.Heron != FileVersion || b.Apps == nil {
+		t.Fatalf("invalid default profile: %+v", b)
+	}
+}
+
+const legacyGitignore = `# heron syncs only heron.json. Everything else in this folder is this Mac's
+# expanded copy of it, rebuilt from heron.json after every sync.
+/*
+!/heron.json
+!/profiles/
+!/.gitignore
+`
+
+// legacyProfileRepo simulates a commit made by heron 0.2.x without running a migration.
+func legacyProfileRepo(t *testing.T, e *Engine) {
+	t.Helper()
+	gitTest(t, "-C", e.Paths.Config, "mv", "profiles/default.json", "heron.json")
+	write(t, e, ".gitignore", legacyGitignore)
+	gitTest(t, "-C", e.Paths.Config, "add", "-A")
+	gitTest(t, "-C", e.Paths.Config, "commit", "-q", "-m", "0.2.x layout")
+}
+
+func TestMigratesLegacyDefaultProfile(t *testing.T) {
+	for _, active := range []string{"default", "vm"} {
+		t.Run(active, func(t *testing.T) {
+			_, e, out := setup(t)
+			write(t, e, "heron.txt", "cask zed +settings\n")
+			write(t, e, "settings/zed/home/.config/zed/settings.json", `{"theme":"dark"}`)
+			if err := e.AutoSync("capture"); err != nil {
+				t.Fatal(err)
+			}
+			legacyProfileRepo(t, e)
+			gitTest(t, "-C", e.Paths.Config, "push", "-q")
+			original := profileReadFile(t, filepath.Join(e.Paths.Config, "heron.json"))
+			if active == "vm" {
+				if err := e.writeProfile("vm", Bundle{Heron: FileVersion, Apps: []string{"brew jq"}}); err != nil {
+					t.Fatal(err)
+				}
+				if err := e.setProfile("vm"); err != nil {
+					t.Fatal(err)
+				}
+				if err := e.unpack("profile"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out.Reset()
+			if err := e.commit("sync"); err != nil {
+				t.Fatal(err)
+			}
+			if got := profileReadFile(t, filepath.Join(e.Paths.Config, "profiles/default.json")); !bytes.Equal(got, original) {
+				t.Fatalf("migration changed default profile:\n%s", got)
+			}
+			wantTracked := ".gitignore\nprofiles/default.json"
+			if active == "vm" {
+				wantTracked += "\nprofiles/vm.json"
+			}
+			if got := tracked(t, e); got != wantTracked {
+				t.Fatalf("migrated repository files:\n%s", got)
+			}
+			if _, err := os.Stat(filepath.Join(e.Paths.Config, "heron.json")); !os.IsNotExist(err) {
+				t.Fatalf("legacy profile still exists: %v", err)
+			}
+			if got := profileReadFile(t, filepath.Join(e.Paths.Config, ".gitignore")); string(got) != gitignore {
+				t.Fatalf("legacy gitignore was not updated:\n%s", got)
+			}
+			head := e.head()
+			if err := e.commit("again"); err != nil || e.head() != head {
+				t.Fatalf("unchanged profile made another commit: %v", err)
+			}
+			if got := strings.Count(out.String(), "Moving heron.json to profiles/default.json"); got != 1 {
+				t.Fatalf("migration message printed %d times:\n%s", got, out)
+			}
+			if msg := gitTest(t, "-C", e.Paths.Config, "log", "-1", "--format=%s"); !strings.Contains(msg, "move to profiles/default.json") {
+				t.Fatal(msg)
+			}
+		})
+	}
+}
+
+func TestCloneLegacyDefaultProfile(t *testing.T) {
+	bare, a, _ := setup(t)
+	write(t, a, "heron.txt", "cask zed\n")
+	write(t, a, "settings/zed/home/prefs.json", `{"theme":"dark"}`)
+	if err := a.AutoSync("capture"); err != nil {
+		t.Fatal(err)
+	}
+	legacyProfileRepo(t, a)
+	gitTest(t, "-C", a.Paths.Config, "push", "-q")
+	b, _ := clone(t, bare)
+	if got := string(profileReadFile(t, filepath.Join(b.Paths.Config, "heron.txt"))); got != "cask zed\n" {
+		t.Fatalf("legacy clone apps: %q", got)
+	}
+	if got := string(profileReadFile(t, filepath.Join(b.Paths.Config, "settings/zed/home/prefs.json"))); got != `{"theme":"dark"}` {
+		t.Fatalf("legacy clone settings: %q", got)
+	}
+	if got := tracked(t, b); got != ".gitignore\nheron.json" {
+		t.Fatalf("clone migrated before committing:\n%s", got)
+	}
+	if err := b.commit("sync"); err != nil {
+		t.Fatal(err)
+	}
+	if got := tracked(t, b); got != ".gitignore\nprofiles/default.json" {
+		t.Fatalf("clone was not migrated:\n%s", got)
+	}
+}
+
+func TestRepoTracksOnlyProfileJSON(t *testing.T) {
 	bare, a, _ := setup(t)
 	write(t, a, "heron.txt", "cask zed +settings\n")
 	write(t, a, "settings/zed/home/.config/zed/settings.json", `{"theme":"dark"}`)
 	if err := a.AutoSync("capture"); err != nil {
 		t.Fatal(err)
 	}
-	if got := tracked(t, a); got != ".gitignore\nheron.json" {
+	if got := tracked(t, a); got != ".gitignore\nprofiles/default.json" {
 		t.Fatalf("tracked files:\n%s", got)
 	}
-	data := gitTest(t, "--git-dir", bare, "show", "main:heron.json")
+	data := gitTest(t, "--git-dir", bare, "show", "main:profiles/default.json")
 	if !strings.Contains(data, `"path": "~/.config/zed/settings.json"`) || strings.Contains(data, `"exported"`) {
 		t.Fatal(data)
 	}
-	// A clone rebuilds the folder from heron.json.
+	// A clone rebuilds the folder from profiles/default.json.
 	b, _ := clone(t, bare)
 	got, err := os.ReadFile(filepath.Join(b.Paths.Config, "settings/zed/home/.config/zed/settings.json"))
 	if err != nil || string(got) != `{"theme":"dark"}` {
@@ -394,21 +508,36 @@ func TestMigratesFolderRepository(t *testing.T) {
 	write(t, a, "heron.txt", "cask zed\n")
 	write(t, a, "settings/zed/home/.config/zed/settings.json", `{"theme":"dark"}`)
 	write(t, a, ".gitignore", ".DS_Store\n")
-	os.Remove(filepath.Join(a.Paths.Config, "heron.json"))
-	gitTest(t, "-C", a.Paths.Config, "rm", "-q", "--cached", "--ignore-unmatch", "heron.json")
+	os.Remove(filepath.Join(a.Paths.Config, "profiles/default.json"))
+	gitTest(t, "-C", a.Paths.Config, "rm", "-q", "--cached", "--ignore-unmatch", "profiles/default.json")
 	gitTest(t, "-C", a.Paths.Config, "add", "-A")
 	gitTest(t, "-C", a.Paths.Config, "commit", "-q", "-m", "old layout")
 	if !strings.Contains(tracked(t, a), "settings/zed/") {
 		t.Fatal("setup did not track the folder")
 	}
+	oldFiles, err := a.filesAt(a.head())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := a.AutoSync("anything"); err != nil {
 		t.Fatal(err)
 	}
-	if got := tracked(t, a); got != ".gitignore\nheron.json" {
+	if got := tracked(t, a); got != ".gitignore\nprofiles/default.json" {
 		t.Fatalf("not migrated:\n%s", got)
 	}
-	if msg := gitTest(t, "-C", a.Paths.Config, "log", "-1", "--format=%s"); !strings.Contains(msg, "move to heron.json") {
+	if msg := gitTest(t, "-C", a.Paths.Config, "log", "-1", "--format=%s"); !strings.Contains(msg, "move to profiles/default.json") {
 		t.Fatal(msg)
+	}
+	newFiles, err := a.filesAt(a.head())
+	if err != nil {
+		t.Fatal(err)
+	}
+	added, changed, removed := changes(oldFiles, newFiles)
+	if len(added)+len(changed)+len(removed) != 0 {
+		t.Fatalf("folder migration changed contents: added %v, changed %v, removed %v", added, changed, removed)
+	}
+	if _, err := os.Stat(filepath.Join(a.Paths.Config, "heron.json")); !os.IsNotExist(err) {
+		t.Fatalf("folder migration created legacy profile: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(a.Paths.Config, "settings/zed/home/.config/zed/settings.json")); err != nil {
 		t.Fatal("migration removed the local copy")
@@ -420,8 +549,8 @@ func TestSyncCommandConvertsAndPushes(t *testing.T) {
 	write(t, a, "heron.txt", "cask zed\n")
 	write(t, a, "settings/zed/home/.config/zed/settings.json", `{"theme":"dark"}`)
 	write(t, a, ".gitignore", ".DS_Store\n")
-	os.Remove(filepath.Join(a.Paths.Config, "heron.json"))
-	gitTest(t, "-C", a.Paths.Config, "rm", "-q", "--cached", "--ignore-unmatch", "heron.json")
+	os.Remove(filepath.Join(a.Paths.Config, "profiles/default.json"))
+	gitTest(t, "-C", a.Paths.Config, "rm", "-q", "--cached", "--ignore-unmatch", "profiles/default.json")
 	gitTest(t, "-C", a.Paths.Config, "add", "-A")
 	gitTest(t, "-C", a.Paths.Config, "commit", "-q", "-m", "old layout")
 	gitTest(t, "-C", a.Paths.Config, "push", "-q", "origin", "main")
@@ -432,10 +561,10 @@ func TestSyncCommandConvertsAndPushes(t *testing.T) {
 	if err := a.Status(); err != nil {
 		t.Fatal(err)
 	}
-	if got := gitTest(t, "--git-dir", bare, "ls-tree", "-r", "--name-only", "main"); got != ".gitignore\nheron.json" {
+	if got := gitTest(t, "--git-dir", bare, "ls-tree", "-r", "--name-only", "main"); got != ".gitignore\nprofiles/default.json" {
 		t.Fatalf("remote files:\n%s", got)
 	}
-	if !strings.Contains(out.String(), "Converting the repository to a single heron.json") {
+	if !strings.Contains(out.String(), "Converting the repository to profiles/default.json") {
 		t.Fatal(out.String())
 	}
 }

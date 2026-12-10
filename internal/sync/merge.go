@@ -8,30 +8,34 @@ import (
 	"strings"
 )
 
-// filesAt expands a revision into folder files: from heron.json when the revision has one,
-// otherwise from the files a repository tracked before heron synced a single file.
+// filesAt expands the active profile at a revision, including older repository layouts.
 func (e *Engine) filesAt(rev string) (map[string][]byte, error) {
 	return e.profileAt(rev, e.activeFile())
 }
 
-// profileAt expands one profile file at a revision. A missing profile is empty, except that
-// heron.json falls back to the files a repository tracked before heron.json existed.
+// profileDataAt reads a profile at a revision, following the default profile's old path.
+func (e *Engine) profileDataAt(rev, file string) []byte {
+	data := e.show(rev, file)
+	if data == nil && file == defaultProfileFile {
+		data = e.show(rev, legacyProfileFile)
+	}
+	return data
+}
+
+// profileAt expands one profile file at a revision. A missing profile is empty, except
+// that the default also falls back to the files tracked by folder-layout repositories.
 func (e *Engine) profileAt(rev, file string) (map[string][]byte, error) {
 	if rev == "" {
 		return map[string][]byte{}, nil
 	}
-	if _, err := e.git("cat-file", "-e", rev+":"+file); err == nil {
-		data, err := e.Runner.Run("git", "-C", e.Paths.Config, "show", rev+":"+file)
-		if err != nil {
-			return nil, err
-		}
+	if data := e.profileDataAt(rev, file); data != nil {
 		files, err := e.expand(data)
 		if err != nil {
 			return nil, fmt.Errorf("%s at %.7s: %w", file, rev, err)
 		}
 		return files, nil
 	}
-	if file != RepoFile {
+	if file != defaultProfileFile {
 		return map[string][]byte{}, nil
 	}
 	names, err := e.git("ls-tree", "-r", "-z", "--name-only", rev)

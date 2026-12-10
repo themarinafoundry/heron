@@ -86,6 +86,27 @@ func TestCheckUninitialized(t *testing.T) {
 	}
 }
 
+func TestCheckAcrossProfileMoveDoesNotMigrate(t *testing.T) {
+	bare, a, _ := setup(t)
+	legacyProfileRepo(t, a)
+	gitTest(t, "-C", a.Paths.Config, "push", "-q")
+	b, _ := clone(t, bare)
+	head := b.head()
+	if err := a.AutoSync("migrate"); err != nil {
+		t.Fatal(err)
+	}
+	count, err := b.Check(false)
+	if err != nil || count != 1 || b.head() != head {
+		t.Fatalf("Check across profile move = %d, %v; HEAD = %s", count, err, b.head())
+	}
+	if got := tracked(t, b); got != ".gitignore\nheron.json" {
+		t.Fatalf("Check migrated the repository:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(b.Paths.Config, "profiles/default.json")); !os.IsNotExist(err) {
+		t.Fatalf("Check wrote a profile: %v", err)
+	}
+}
+
 func TestSchedule(t *testing.T) {
 	t.Setenv("HERON_CONFIG_DIR", "/tmp/config with spaces")
 	t.Setenv("HERON_STATE_DIR", "/tmp/state")

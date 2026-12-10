@@ -40,7 +40,7 @@ func profileCommands(root *cobra.Command, p config.Paths) {
 		Use:   "profile",
 		Short: "List profiles: separate app lists and settings, such as one for a VM",
 		Long: "A profile is a separate heron file with its own app list and settings. The default profile is\n" +
-			"heron.json; others are profiles/<name>.json. Each Mac uses one profile, and the configuration\n" +
+			"profiles/default.json; others are profiles/<name>.json. Each Mac uses one profile, and the configuration\n" +
 			"folder is its expanded copy. Profiles sync and export like everything else.",
 		Args: cobra.NoArgs,
 		RunE: list,
@@ -96,7 +96,7 @@ func profileCommands(root *cobra.Command, p config.Paths) {
 
 	profile.AddCommand(&cobra.Command{
 		Use:   "use <name>",
-		Short: "Switch this Mac to a profile (default is heron.json)",
+		Short: "Switch this Mac to a profile (default is profiles/default.json)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			e, err := engine(cmd)
