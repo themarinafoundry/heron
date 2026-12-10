@@ -97,6 +97,14 @@ func captureInto(p config.Paths, id string) error {
 		if len(warnings) > 0 {
 			return fmt.Errorf("%s: %s", id, warnings[0])
 		}
+		saved := false
+		for _, s := range snap.Sections {
+			saved = saved || s.Data != nil
+		}
+		if !saved {
+			// Nothing to take from this Mac; never replace saved settings with nothing.
+			return fmt.Errorf("%s: this Mac has no %s settings to save", id, r.Name)
+		}
 		return settings.WriteSnapshot(filepath.Join(p.Config, "settings", id), snap)
 	}
 	return fmt.Errorf("heron has no settings recipe for %s", id)

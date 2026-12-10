@@ -112,7 +112,7 @@ func (e *Engine) Snapshot(r recipes.Recipe) (Snapshot, []string, error) {
 			// A whole file with a secret in it is left out; say so rather than skip silently.
 			for _, it := range s.Items {
 				if s.Kind == "file" && it.Blocked && !it.Excluded {
-					warnings = append(warnings, fmt.Sprintf("%s not saved: it contains a secret (%s), and heron never syncs secrets. Run heron capture %s in a terminal to save it without those lines", s.Source, strings.TrimPrefix(it.Rule, "policy: "), filepath.Base(r.Cask)))
+					warnings = append(warnings, fmt.Sprintf("%s not saved: it contains a secret (%s), and heron never syncs secrets. Move that line to a file heron doesn't sync, such as ~/.zshrc.local, and source it", s.Source, strings.TrimPrefix(it.Rule, "policy: ")))
 					break
 				}
 			}
@@ -184,13 +184,26 @@ func (e *Engine) Snapshot(r recipes.Recipe) (Snapshot, []string, error) {
 }
 
 // SnapshotChanges returns paths to write and stale paths to remove, without modifying disk.
+// A saved file is removed only when this Mac has its source and every part of it is
+// excluded. A file this Mac doesn't have, or can't save (it holds a secret), stays: a new
+// Mac capturing must never wipe settings another Mac saved.
 func SnapshotChanges(dir string, snap Snapshot) (writes, removes []string, err error) {
-	wanted := map[string]bool{}
+	wanted, removable := map[string]bool{}, map[string]bool{}
 	for _, s := range snap.Sections {
 		if s.Data != nil {
 			wanted[s.Path] = true
 			writes = append(writes, s.Path)
+			continue
 		}
+		excluded := len(s.Items) > 0
+		for _, it := range s.Items {
+			// Single keys that hold a secret are never saved, so they leave nothing to keep.
+			// A whole file with a secret keeps its saved copy until the secret moves out.
+			if !it.Excluded && (!it.Blocked || it.Key == "[file]") {
+				excluded = false
+			}
+		}
+		removable[s.Path] = excluded
 	}
 	err = filepath.WalkDir(dir, func(p string, d os.DirEntry, walkErr error) error {
 		if os.IsNotExist(walkErr) {
@@ -209,7 +222,7 @@ func SnapshotChanges(dir string, snap Snapshot) (writes, removes []string, err e
 		if d.Type()&os.ModeSymlink != 0 {
 			return fmt.Errorf("refusing symlink in snapshot: %s", p)
 		}
-		if !d.IsDir() && rel != "exclude.txt" && !wanted[rel] {
+		if !d.IsDir() && rel != "exclude.txt" && !wanted[rel] && removable[rel] {
 			removes = append(removes, rel)
 		}
 		return nil

@@ -6,7 +6,14 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** when a settings file such as `~/.zshrc` holds a key, token or password, `heron capture` (and Push in `heron sync`, which captures first) now stops with an error. It lists the file, line and kind of secret, with the value hidden, and saves nothing. Move those lines to a file heron doesn't sync, such as `~/.zshrc.local`, source it from the original, and capture again. The earlier option to save the file without those lines is gone, and so are its `# heron: secret left out` comments.
+
 ### Fixed
+
+- Capturing on a Mac that doesn't have a settings file no longer deletes the copy another Mac saved. Before, a new Mac without `~/.zshrc` could wipe Zsh's settings from the profile. A saved file is now removed only when this Mac has it and every part of it is excluded.
+- Marking `zsh (settings only)` on the `heron` main screen on a Mac with no `~/.zshrc` now fails with "this Mac has no Zsh settings to save" instead of saving an empty copy.
 
 - Settings such as `~/.zshrc` now reach a Mac that hasn't restored its profile yet. In `heron sync`, `l` Pull always asks "Install missing apps and restore settings on this Mac?", even when GitHub has nothing new; before, the question only appeared when new commits arrived, and settings-only items such as Zsh were never restored. `heron profile use` asks the same question after switching. Restore still shows each change and asks y/N per app, and backs up what it replaces.
 

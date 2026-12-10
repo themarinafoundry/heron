@@ -293,13 +293,6 @@ func (e *Engine) InspectWithWarnings(r recipes.Recipe) ([]Item, []string, error)
 				}
 			}
 			blocked, rule := fileBlocked(e.Policy, b)
-			if blocked && excluded[ExclusionID(source, SecretLines)] {
-				// The user chose to save this file without its secret lines.
-				if stripped, _, ok := stripSecrets(e.Policy, source, b); ok {
-					add(source, "[file]", string(stripped))
-					return
-				}
-			}
 			if blocked {
 				items = append(items, Item{App: r.Cask, Source: source, Key: "[file]", Display: "[masked]", Blocked: true, Rule: rule, Excluded: excluded[ExclusionID(source, "[file]")], Kind: "file"})
 			} else {

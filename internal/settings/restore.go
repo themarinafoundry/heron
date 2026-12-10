@@ -432,8 +432,7 @@ func (e *Engine) PlanRestore(r recipes.Recipe) (RestorePlan, error) {
 				if blocked, _ := fileBlocked(e.Policy, data); blocked {
 					return nil
 				}
-				// Lines saved as "secret left out" get this Mac's own secret lines back.
-				after = restoreSecrets(e.Policy, before, data)
+				after = data
 			}
 			if len(before) > 0 {
 				old, err1 := ParseJSONC(before)

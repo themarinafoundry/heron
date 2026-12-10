@@ -96,10 +96,21 @@ func settingsCommands(root *cobra.Command, p config.Paths) {
 		if err != nil {
 			return err
 		}
+		// Check every app before saving any: a file with a secret stops the whole capture,
+		// so nothing half-saved can be pushed.
+		var secrets []settings.Secret
 		for _, r := range all {
-			if err := offerDiscardSecrets(e, r, dryRun); err != nil {
+			found, err := e.FileSecrets(r)
+			if err != nil {
 				return err
 			}
+			secrets = append(secrets, found...)
+		}
+		if len(secrets) > 0 {
+			cmd.SilenceUsage = true
+			return &settings.SecretsError{Secrets: secrets}
+		}
+		for _, r := range all {
 			snap, warnings, err := e.Snapshot(r)
 			if err != nil {
 				return err

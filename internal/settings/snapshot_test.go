@@ -149,3 +149,35 @@ func TestSnapshotWarnsAboutFileWithSecret(t *testing.T) {
 		t.Fatalf("warnings %q", warnings)
 	}
 }
+
+// A Mac without a file must not wipe the copy another Mac saved.
+func TestSnapshotKeepsSavedFileThisMacLacks(t *testing.T) {
+	home, config := t.TempDir(), t.TempDir()
+	pol, _ := policy.New(home)
+	e := Engine{Home: home, Config: config, Policy: pol, Runner: captureRunner{}}
+	r := recipes.Recipe{Cask: "zsh", System: true, Files: []recipes.File{{Path: "~/.zshrc", Optional: true}, {Path: "~/.p10k.zsh", Optional: true}}}
+	dir := filepath.Join(config, "settings", "zsh")
+	saved := filepath.Join(dir, "home", ".zshrc")
+	if err := os.MkdirAll(filepath.Dir(saved), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(saved, []byte("antidote load\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".p10k.zsh"), []byte("typeset -g X=1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	snap, _, err := e.Snapshot(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteSnapshot(dir, snap); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(saved); err != nil || string(b) != "antidote load\n" {
+		t.Fatalf("saved .zshrc lost: %q %v", b, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "home", ".p10k.zsh")); err != nil {
+		t.Fatal("the file this Mac has was not saved:", err)
+	}
+}
