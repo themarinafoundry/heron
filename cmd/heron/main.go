@@ -269,14 +269,23 @@ func root() (*cobra.Command, error) {
 	plan.Flags().BoolVar(&planJSON, "json", false, "Output JSON")
 	root.AddCommand(plan)
 	var only string
-	var dry bool
-	apply := &cobra.Command{Use: "land", Aliases: []string{"apply"}, Short: "Install the listed apps on this Mac", RunE: func(cmd *cobra.Command, args []string) error {
+	var dry, landAll bool
+	apply := &cobra.Command{Use: "land [app...]", Aliases: []string{"apply"}, Short: "Install apps from the list on this Mac", Long: "Install apps from the list. With no arguments heron shows what is not installed yet and lets you\n" + "choose; --all installs everything without asking. Name apps to install just those. Afterwards heron\n" + "offers to restore the saved settings of what it installed.", Example: "  heron land            # choose from what is missing\n  heron land --all      # install everything\n  heron land ghostty    # just Ghostty, then offer its settings", RunE: func(cmd *cobra.Command, args []string) error {
 		if only != "" && only != "brew" && only != "adopt" {
 			return fmt.Errorf("--only must be brew or adopt")
+		}
+		if landAll && len(args) > 0 {
+			return fmt.Errorf("use --all or app names, not both")
 		}
 		es, e := entries(p)
 		if e != nil {
 			return e
+		}
+		if len(args) > 0 {
+			if es, e = pickEntries(es, args); e != nil {
+				return e
+			}
+			es = brew.WithTaps(es, func() []manifest.Entry { all, _ := entries(p); return all }())
 		}
 		bin, e := brew.Find()
 		if e != nil {
@@ -331,31 +340,13 @@ func root() (*cobra.Command, error) {
 			}
 			return nil
 		}
+		var landed []manifest.Entry
 		if only != "adopt" {
 			adoptTokens := map[string]bool{}
 			for _, app := range candidates {
 				adoptTokens[app.Cask.Token] = true
 			}
 			var install []manifest.Entry
-			if taps, items := brew.UntrustedTaps(trusted, es); len(taps) > 0 {
-				if left := brew.OfferTrust(runner, bin, taps, items); len(left) > 0 {
-					fmt.Println(ui.Dim("Trust one later with: heron trust <tap>"))
-				}
-				trusted = brew.LoadTrust(runner, bin)
-				var keep []manifest.Entry
-				var skipped []string
-				for _, x := range es {
-					if trusted.Trusted(x) {
-						keep = append(keep, x)
-					} else {
-						skipped = append(skipped, x.Name)
-					}
-				}
-				if len(skipped) > 0 {
-					fmt.Println(ui.Warn("Not installing (tap not trusted):"), strings.Join(skipped, ", "))
-				}
-				es = keep
-			}
 			for _, x := range es {
 				if x.Kind == "cask" && func() bool {
 					for token := range adoptTokens {
@@ -371,24 +362,70 @@ func root() (*cobra.Command, error) {
 			}
 			if len(install) > 0 {
 				fmt.Println(ui.Dim("Checking what's already installed…"))
-				if items, err := status.Plan(runner, bin, install, trusted, nil); err == nil {
-					var missing []string
-					installed := 0
-					for _, it := range items {
-						switch it.Status {
-						case "missing":
-							missing = append(missing, it.Name)
-						case "installed":
-							installed++
-						}
+				items, err := status.Plan(runner, bin, install, trusted, nil)
+				if err != nil {
+					return err
+				}
+				choices := toInstall(items)
+				apps := 0
+				for _, c := range choices {
+					if c.entry.Kind != "tap" {
+						apps++
 					}
-					if len(missing) > 0 {
-						fmt.Printf("%s %s\n", ui.Warn(fmt.Sprintf("To install (%d):", len(missing))), strings.Join(missing, ", "))
+				}
+				fmt.Println(ui.Dim(fmt.Sprintf("%d of %d already installed.", len(items)-len(choices), len(items))))
+				install = nil
+				switch {
+				case apps == 0 && len(choices) == 0:
+					fmt.Println(ui.OK("✓ Everything is installed."))
+				case len(args) > 0 || landAll:
+					for _, c := range choices {
+						install = append(install, c.entry)
 					}
-					fmt.Println(ui.Dim(fmt.Sprintf("%d already installed; Homebrew skips those.", installed)))
+				case !interactive():
+					return fmt.Errorf("%s not installed; choose in a terminal, or run heron land --all (everything) or heron land <app>", plural(apps, "app is", "apps are"))
+				default:
+					picked, ok, err := chooseInstall(choices)
+					if err != nil {
+						return err
+					}
+					if !ok {
+						fmt.Println(ui.Dim("Nothing installed."))
+						return nil
+					}
+					install = picked
+				}
+				install = brew.WithTaps(install, es)
+			}
+			if taps, items := brew.UntrustedTaps(trusted, install); len(taps) > 0 {
+				if left := brew.OfferTrust(runner, bin, taps, items); len(left) > 0 {
+					fmt.Println(ui.Dim("Trust one later with: heron trust <tap>"))
+				}
+				trusted = brew.LoadTrust(runner, bin)
+				var keep []manifest.Entry
+				var skipped []string
+				for _, x := range install {
+					if trusted.Trusted(x) {
+						keep = append(keep, x)
+					} else {
+						skipped = append(skipped, x.Name)
+					}
+				}
+				if len(skipped) > 0 {
+					fmt.Println(ui.Warn("Not installing (tap not trusted):"), strings.Join(skipped, ", "))
+				}
+				install = keep
+			}
+			var names []string
+			for _, x := range install {
+				if x.Kind != "tap" {
+					names = append(names, x.Name)
 				}
 			}
-			if len(install) > 0 && brew.Confirm("Run brew bundle now? Homebrew shows its progress as it goes") {
+			if len(install) > 0 {
+				if len(names) > 0 {
+					fmt.Printf("%s %s\n", ui.Warn(fmt.Sprintf("Installing (%d):", len(names))), strings.Join(names, ", "))
+				}
 				f, err := os.CreateTemp("", "heron-Brewfile-*")
 				if err != nil {
 					return err
@@ -407,6 +444,11 @@ func root() (*cobra.Command, error) {
 				}
 				fmt.Println(ui.OK("✓ Homebrew finished installing."))
 			}
+			landed = install
+			if len(args) > 0 {
+				// Named apps may already have been installed; their settings can still be restored.
+				landed = es
+			}
 		}
 		for _, app := range candidates {
 			fmt.Printf("%s → %s: %s\n", app.Path, app.Cask.Token, app.Prediction)
@@ -418,9 +460,12 @@ func root() (*cobra.Command, error) {
 				}
 			}
 		}
-
+		if only != "adopt" && !dry {
+			offerRestore(cmd, p, landed)
+		}
 		return nil
 	}}
+	apply.Flags().BoolVar(&landAll, "all", false, "Install everything in the list without choosing")
 	apply.Flags().StringVar(&only, "only", "", "brew or adopt")
 	apply.Flags().BoolVar(&dry, "dry-run", false, "Print plan only")
 	root.AddCommand(apply)
@@ -552,5 +597,6 @@ func root() (*cobra.Command, error) {
 	settingsCommands(root, p)
 	syncCommands(root, p)
 	profileCommands(root, p)
+	uninstallCommand(root, p)
 	return root, nil
 }

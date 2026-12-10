@@ -48,7 +48,7 @@ heron sync init --create my-macs
 
 ### On a new Mac
 
-**4. Land** your apps: get the list from GitHub, then install everything on it.
+**4. Land** your apps: get the list from GitHub, then install them. `heron land` shows what isn't installed yet and lets you choose (Space toggles, Enter installs); `heron land --all` installs everything without asking.
 
 ```sh
 heron sync init --clone https://github.com/<you>/my-macs.git
@@ -96,6 +96,8 @@ Or without Git: `heron export --profile vm ~/Desktop/vm.json`, then `heron impor
 ## Day to day
 
 - **Add or remove an app:** `heron catch cask zed` / `heron release zed`
+- **Install one app from the list:** `heron land ghostty`. heron then offers to restore its saved settings.
+- **Uninstall an app:** `heron uninstall ghostty`. heron asks first, and asks again whether to take it off the list too.
 - **Save settings again after changing them:** `heron capture`
 - **Bring in changes from your other Macs:** `heron sync review`, then `heron land` and `heron restore`
 - **Get notified when another Mac changes something:** `heron sync schedule --every 1h`
@@ -149,11 +151,12 @@ This is saved in `~/.config/heron/app-settings.toml`, which you can also edit by
 | `heron import <file>` | | Load a file made with `export` |
 | `heron capture [app...]` | | Save app settings |
 | `heron sync init` | | Connect to GitHub (`--create`, `--clone` or `--remote`) |
-| `heron land` | `apply` | Install the listed apps |
+| `heron land [app...]` | `apply` | Install apps from the list: choose, `--all`, or name them |
 | `heron restore [app...]` | | Bring saved settings into this Mac |
 | `heron survey` | `plan` | Preview what `land` would do |
 | `heron catch <kind> <app>` | `add` | Add an app to the list |
 | `heron release <app>` | `remove` | Remove an app from the list |
+| `heron uninstall <app>...` | | Uninstall apps from this Mac (`--release` also takes them off the list) |
 | `heron hunt` | `scan` | Find apps installed on this Mac |
 | `heron drift` | | Apps on this Mac that aren't in the list |
 | `heron diff [app...]` | | Compare saved settings with this Mac |

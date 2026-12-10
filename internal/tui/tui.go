@@ -52,7 +52,9 @@ type homeTab struct{}
 type outsideTab struct{}
 type placeholderTab struct{}
 
-func (homeTab) footer() string           { return "i install selected • a add drift • t trust tap" }
+func (homeTab) footer() string {
+	return "i install selected • u uninstall • a add drift • t trust tap"
+}
 func (outsideTab) footer() string        { return "enter adopt • f reinstall • s skip • a add cask" }
 func (placeholderTab) footer() string    { return "" }
 func (placeholderTab) rows(*Model) []row { return []row{{text: "This tab arrives in the next phase."}} }
@@ -109,6 +111,7 @@ type Model struct {
 	err                        error
 	help, filtering            bool
 	filter, confirm            string
+	notice                     string
 	action                     func() tea.Cmd
 }
 
@@ -194,6 +197,49 @@ type completed struct {
 	trust string
 }
 
+// uninstallCommands keeps every argument separate, including names from the manifest.
+func uninstallCommands(bin string, es []manifest.Entry) ([][]string, []string) {
+	var commands [][]string
+	var skipped []string
+	for _, e := range es {
+		switch e.Kind {
+		case "cask":
+			commands = append(commands, []string{bin, "uninstall", "--cask", e.Name})
+		case "brew":
+			if e.Service {
+				commands = append(commands, []string{bin, "services", "stop", e.Name})
+			}
+			commands = append(commands, []string{bin, "uninstall", "--formula", e.Name})
+		case "tap":
+			commands = append(commands, []string{bin, "untap", e.Name})
+		default:
+			skipped = append(skipped, e.Kind+" "+e.Name)
+		}
+	}
+	return commands, skipped
+}
+
+type uninstallCompleted struct {
+	remaining     [][]string
+	err           error
+	ignoreFailure bool
+}
+
+func runUninstall(commands [][]string) tea.Cmd {
+	argv := commands[0]
+	c := exec.Command(argv[0], argv[1:]...)
+	c.Env = append(os.Environ(), "HOMEBREW_NO_AUTO_UPDATE=1", "HOMEBREW_NO_ENV_HINTS=1")
+	return tea.ExecProcess(c, func(err error) tea.Msg {
+		// A stopped or unavailable service must not prevent uninstalling its formula.
+		return uninstallCompleted{remaining: commands[1:], err: err, ignoreFailure: argv[1] == "services"}
+	})
+}
+
+func uninstallableRow(r row) bool {
+	return r.section == "Entries in heron.txt" && r.state == "installed" ||
+		r.section == "Taps" && (r.state == "installed" || r.state == "trusted")
+}
+
 // withTaps puts the tap lines that the chosen formulae and casks come from first,
 // so brew bundle taps them (with their trust flag) before installing.
 func withTaps(es, all []manifest.Entry) []manifest.Entry {
@@ -250,6 +296,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, m.load()
+	case uninstallCompleted:
+		if v.ignoreFailure {
+			v.err = nil
+		}
+		if v.err == nil && len(v.remaining) > 0 {
+			return m, runUninstall(v.remaining)
+		}
+		m.selected = map[string]bool{}
+		m.err = v.err
+		if v.err == nil {
+			m.notice = strings.TrimSpace("Uninstalled. They stay in heron.txt; remove with heron release <name>. " + m.notice)
+		}
+		load := m.load()
+		return m, func() tea.Msg {
+			r := load().(result)
+			if r.err == nil {
+				r.err = v.err
+			}
+			return r
+		}
 	case tea.KeyMsg:
 		k := v.String()
 		if k == "ctrl+c" {
@@ -441,6 +507,35 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					}
 				}
 			}
+		case "u":
+			if m.tab == 0 {
+				m.notice = ""
+				var es []manifest.Entry
+				for _, r := range (homeTab{}).rows(&m) {
+					if uninstallableRow(r) && m.selected[key(r)] {
+						es = append(es, r.entry)
+					}
+				}
+				if r, ok := m.current(); ok && len(es) == 0 && uninstallableRow(r) {
+					es = append(es, r.entry)
+				}
+				commands, skipped := uninstallCommands(m.data.Bin, es)
+				if len(skipped) > 0 {
+					m.notice = "Skipped unsupported kinds: " + strings.Join(skipped, ", ")
+				}
+				if len(commands) == 0 {
+					m.notice = strings.TrimSpace("Select installed apps with Space, then press u. " + m.notice)
+					return m, nil
+				}
+				var names []string
+				for _, argv := range commands {
+					if argv[1] != "services" {
+						names = append(names, argv[len(argv)-1])
+					}
+				}
+				m.confirm = "Uninstall " + strings.Join(names, ", ") + "? y/N"
+				m.action = func() tea.Cmd { return runUninstall(commands) }
+			}
 		}
 	}
 	return m, nil
@@ -524,14 +619,17 @@ func (m Model) View() string {
 	if r, ok := m.current(); ok && r.detail != "" {
 		fmt.Fprintln(&b, "\nDetails:", r.detail)
 	}
+	if m.notice != "" {
+		fmt.Fprintln(&b, "\n"+m.notice)
+	}
 	if m.confirm != "" {
 		fmt.Fprintln(&b, "\n"+m.confirm)
 	}
 	if m.help {
-		fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | Home/End or g/G top/bottom | ←→/Tab tabs | 1–4 tabs | Space select | / search | Esc clear | r refresh | i install | a add | t trust | Enter adopt | f reinstall | s skip | q quit")
+		fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | Home/End or g/G top/bottom | ←→/Tab tabs | 1–4 tabs | Space select | / search | Esc clear | r refresh | i install | u uninstall | a add | t trust | Enter adopt | f reinstall | s skip | q quit")
 	}
 	if m.tab == 0 {
-		fmt.Fprintln(&b, footer(m.width, "↑↓", "Space Select", "i Install", "←→ Tabs", "/ Search", "? Help", "Q Quit"))
+		fmt.Fprintln(&b, footer(m.width, "↑↓", "Space Select", "i Install", "u Uninstall", "←→ Tabs", "/ Search", "? Help", "Q Quit"))
 	} else {
 		fmt.Fprintln(&b, footer(m.width, "↑↓", "Enter Adopt", "a Add", "←→ Tabs", "/ Search", "? Help", "Q Quit"))
 	}

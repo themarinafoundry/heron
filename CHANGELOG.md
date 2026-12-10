@@ -18,9 +18,14 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
   - `heron export --profile vm <file>` exports a profile this Mac doesn't use; `heron import <file> --profile vm` saves a file as a profile without applying it here.
   - `heron profile delete vm` removes a profile.
   - Profiles are independent: changing one doesn't change the others. `heron sync review` lists changes to other profiles as LOW, and merges every profile file by file.
+- `heron land ghostty zed` installs just the named apps (and the taps they come from). Names match the full name, the part after the last `/`, or an App Store app's name.
+- After installing, `heron land` offers to restore the saved settings of the apps it installed. It shows what would change and asks for each app.
+- `heron uninstall <app>...` uninstalls apps in your list from this Mac, after asking. Casks are removed without `--zap`, so the app's own files stay; `+service` formulae are stopped first; taps are untapped. For App Store apps, VS Code extensions and npm, Cargo, uv and Go tools, heron says the command to use instead. It then asks whether to take the apps off `heron.txt` too (`--release` does that without asking, `--keep` keeps them). Captured settings stay in the repository.
+- `u` in the terminal interface's Homebrew tab uninstalls the selected (or highlighted) installed apps, after asking.
 
 ### Changed
 
+- **Breaking:** `heron land` lets you choose what to install. It lists the apps that aren't installed yet, all picked, and installs what you leave picked when you press Enter (Esc installs nothing). `heron land --all` installs everything without asking; use it in scripts, where there's no terminal to choose in.
 - `heron land` no longer stops when a third-party tap isn't trusted on this Mac. It lists each untrusted tap with what needs it and a link to its source, and asks about each one: `y` trusts it, `n` skips it, `a` trusts all the rest, `q` stops asking. It runs `brew trust --tap` for the ones you accept, installs everything else, and lists what it left out. `heron land --dry-run` names the taps that still need trusting.
 - `heron trust <tap>` shows the tap's source before asking.
 - `heron land` shows progress: what it's checking, which apps it will install and how many are already there, then Homebrew's own download and install progress (`brew bundle --verbose`). Installing from the terminal interface shows Homebrew's progress too.

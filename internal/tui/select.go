@@ -13,6 +13,7 @@ type Choice struct {
 	Selected bool
 }
 type chooser struct {
+	title         string
 	choices       []Choice
 	cursor        int
 	canceled      bool
@@ -65,7 +66,7 @@ func (m chooser) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 func (m chooser) View() string {
 	var b strings.Builder
-	fmt.Fprintln(&b, "Select entries to import")
+	fmt.Fprintln(&b, m.title)
 	h := m.height - 4
 	if h < 1 {
 		h = 20
@@ -104,7 +105,13 @@ func Select(choices []Choice) ([]Choice, bool, error) {
 	for i := range choices {
 		choices[i].Selected = true
 	}
-	v, err := tea.NewProgram(chooser{choices: choices}).Run()
+	return Pick("Select entries to import", choices)
+}
+
+// Pick shows title above the choices and lets the user toggle them; each choice starts
+// as its Selected field says. ok is false when the user cancels.
+func Pick(title string, choices []Choice) ([]Choice, bool, error) {
+	v, err := tea.NewProgram(chooser{title: title, choices: choices}).Run()
 	if err != nil {
 		return nil, false, err
 	}
