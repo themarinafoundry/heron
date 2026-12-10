@@ -89,10 +89,9 @@ func (e *Engine) ready() bool {
 	return err == nil
 }
 
-const gitignore = `# heron syncs only heron.json. Everything else in this folder is this Mac's
-# expanded copy of it, rebuilt from heron.json after every sync.
+const gitignore = `# heron syncs only profiles/<name>.json. Everything else in this folder is this Mac's
+# expanded copy of its active profile, rebuilt after every sync.
 /*
-!/heron.json
 !/profiles/
 !/.gitignore
 `
@@ -250,14 +249,35 @@ func (e *Engine) commit(reason string) error {
 	if err := e.ignore(); err != nil {
 		return err
 	}
-	// Repositories from before heron.json tracked the folder itself. Stop tracking those
-	// files; they stay on disk as this Mac's copy and are now carried inside heron.json.
+	// Older repositories tracked the folder itself or the default profile at the root.
 	tracked, err := e.git("ls-files", "-z")
 	if err != nil {
 		return err
 	}
 	var old []string
 	for _, name := range strings.Split(tracked, "\x00") {
+		if name == legacyProfileFile {
+			// pack saved the active profile. Preserve the old default when another profile
+			// is active and has therefore been packed instead.
+			dest := filepath.Join(e.Paths.Config, defaultProfileFile)
+			if _, err = os.Stat(dest); os.IsNotExist(err) {
+				data, er := os.ReadFile(filepath.Join(e.Paths.Config, legacyProfileFile))
+				if er != nil {
+					return er
+				}
+				if err = writeAtomic(dest, data, 0644); err != nil {
+					return err
+				}
+			} else if err != nil {
+				return err
+			}
+			if _, err = e.git("rm", "-q", "--", legacyProfileFile); err != nil {
+				return err
+			}
+			reason = "move to " + defaultProfileFile
+			fmt.Fprintf(e.Out, "Moving %s to %s\n", legacyProfileFile, defaultProfileFile)
+			continue
+		}
 		if name != "" && !isProfileFile(name) && name != ".gitignore" {
 			old = append(old, name)
 		}
@@ -266,8 +286,8 @@ func (e *Engine) commit(reason string) error {
 		if _, err = e.git(append([]string{"rm", "-q", "--cached", "--"}, old...)...); err != nil {
 			return err
 		}
-		reason = "move to heron.json"
-		fmt.Fprintf(e.Out, "Converting the repository to a single %s (%d old files stay here as this Mac's copy)\n", RepoFile, len(old))
+		reason = "move to " + defaultProfileFile
+		fmt.Fprintf(e.Out, "Converting the repository to %s (%d old files stay here as this Mac's copy)\n", defaultProfileFile, len(old))
 	}
 	if _, err := e.git("add", "-A"); err != nil {
 		return err
@@ -404,7 +424,7 @@ func (e *Engine) Check(notify bool) (int, error) {
 	return incoming, nil
 }
 
-// Status commits local changes (packing heron.json, converting an older repository),
+// Status commits local changes (packing the active profile, converting an older repository),
 // fetches, reports incoming commits and pushes when that needs no merge.
 func (e *Engine) Status() error {
 	if err := e.fetch(); err != nil {
@@ -765,7 +785,7 @@ func (e *Engine) Incoming() (Incoming, error) {
 	}
 	sort.Strings(otherNames)
 	for _, f := range otherNames {
-		old, cur := e.show(base, f), e.show(remote, f)
+		old, cur := e.profileDataAt(base, f), e.profileDataAt(remote, f)
 		switch {
 		case old == nil:
 			low = append(low, "profile "+profileName(f)+": added")
@@ -868,18 +888,24 @@ func (e *Engine) Accept(in Incoming) error {
 	return nil
 }
 
-// profileFilesAt lists the profile files in a revision.
+// profileFilesAt lists canonical profile paths, including the default's old path.
 func (e *Engine) profileFilesAt(rev string) []string {
 	names, err := e.git("ls-tree", "-r", "-z", "--name-only", rev)
 	if err != nil {
 		return nil
 	}
 	var out []string
+	seen := map[string]bool{}
 	for _, n := range strings.Split(names, "\x00") {
-		if isProfileFile(n) {
+		if n == legacyProfileFile {
+			n = defaultProfileFile
+		}
+		if isProfileFile(n) && !seen[n] {
 			out = append(out, n)
+			seen[n] = true
 		}
 	}
+	sort.Strings(out)
 	return out
 }
 
@@ -894,8 +920,8 @@ func (e *Engine) mergeIncoming(remote string) error {
 	if err != nil {
 		return err
 	}
-	seen := map[string]bool{RepoFile: true}
-	files := []string{RepoFile}
+	seen := map[string]bool{defaultProfileFile: true}
+	files := []string{defaultProfileFile}
 	for _, rev := range []string{base, "HEAD", remote} {
 		for _, f := range e.profileFilesAt(rev) {
 			if !seen[f] {
@@ -908,12 +934,12 @@ func (e *Engine) mergeIncoming(remote string) error {
 	writes := map[string][]byte{}
 	var removes, conflicts []string
 	for _, file := range files {
-		b, l, r := e.show(base, file), e.show("HEAD", file), e.show(remote, file)
-		if b != nil && (l == nil && bytes.Equal(r, b) || r == nil && bytes.Equal(l, b)) && file != RepoFile {
+		b, l, r := e.profileDataAt(base, file), e.profileDataAt("HEAD", file), e.profileDataAt(remote, file)
+		if b != nil && (l == nil && bytes.Equal(r, b) || r == nil && bytes.Equal(l, b)) && file != defaultProfileFile {
 			removes = append(removes, file) // profile deleted on one Mac, unchanged on the other
 			continue
 		}
-		if l == nil && r == nil && file != RepoFile {
+		if l == nil && r == nil && file != defaultProfileFile {
 			continue
 		}
 		baseFiles, err := e.profileAt(base, file)
@@ -930,7 +956,7 @@ func (e *Engine) mergeIncoming(remote string) error {
 		}
 		merged, c := merge3(baseFiles, localFiles, remoteFiles)
 		for _, x := range c {
-			if file != RepoFile {
+			if file != defaultProfileFile {
 				x = "profile " + profileName(file) + ": " + x
 			}
 			conflicts = append(conflicts, x)

@@ -12,29 +12,29 @@ import (
 	"github.com/themarinafoundry/heron/internal/manifest"
 )
 
-// DefaultProfile is the profile stored in heron.json. Other profiles are separate files,
-// profiles/<name>.json, each a complete heron file with its own app list and settings.
+// DefaultProfile is the initial profile. All profiles are stored in profiles/<name>.json,
+// each a complete heron file with its own app list and settings.
 // Each Mac uses one profile at a time; the configuration folder is its expanded copy.
 const DefaultProfile = "default"
 
+const defaultProfileFile = "profiles/default.json"
+const legacyProfileFile = "heron.json"
+
 func profilePath(name string) string {
 	if name == "" || name == DefaultProfile {
-		return RepoFile
+		return defaultProfileFile
 	}
 	return "profiles/" + name + ".json"
 }
 
 // isProfileFile reports whether a repository path holds a profile.
 func isProfileFile(rel string) bool {
-	if rel == RepoFile {
-		return true
-	}
 	name, ok := strings.CutPrefix(rel, "profiles/")
 	return ok && strings.HasSuffix(name, ".json") && !strings.Contains(name, "/") && safeName.MatchString(strings.TrimSuffix(name, ".json"))
 }
 
 func profileName(rel string) string {
-	if rel == RepoFile {
+	if rel == legacyProfileFile {
 		return DefaultProfile
 	}
 	return strings.TrimSuffix(strings.TrimPrefix(rel, "profiles/"), ".json")
@@ -82,7 +82,7 @@ func (e *Engine) Profiles() ([]ProfileInfo, error) {
 	active := e.Profile()
 	var out []ProfileInfo
 	add := func(rel string) {
-		data, err := os.ReadFile(filepath.Join(e.Paths.Config, rel))
+		data, err := e.readProfileData(rel)
 		if err != nil {
 			return
 		}
@@ -93,11 +93,11 @@ func (e *Engine) Profiles() ([]ProfileInfo, error) {
 		name := profileName(rel)
 		out = append(out, ProfileInfo{Name: name, File: rel, Apps: countApps(b.Apps), Active: name == active})
 	}
-	add(RepoFile)
+	add(defaultProfileFile)
 	matches, _ := filepath.Glob(filepath.Join(e.Paths.Config, "profiles", "*.json"))
 	sort.Strings(matches)
 	for _, m := range matches {
-		if rel := "profiles/" + filepath.Base(m); isProfileFile(rel) {
+		if rel := "profiles/" + filepath.Base(m); isProfileFile(rel) && rel != defaultProfileFile {
 			add(rel)
 		}
 	}
@@ -105,7 +105,7 @@ func (e *Engine) Profiles() ([]ProfileInfo, error) {
 }
 
 func (e *Engine) readProfile(name string) (Bundle, error) {
-	data, err := os.ReadFile(filepath.Join(e.Paths.Config, profilePath(name)))
+	data, err := e.readProfileData(profilePath(name))
 	if os.IsNotExist(err) {
 		return Bundle{}, fmt.Errorf("no profile %q; heron profile lists them", name)
 	}
@@ -116,6 +116,15 @@ func (e *Engine) readProfile(name string) (Bundle, error) {
 		return Bundle{}, fmt.Errorf("profile %s: %w", name, err)
 	}
 	return decodeBundle(data)
+}
+
+// readProfileData also reads the default profile before its repository path is migrated.
+func (e *Engine) readProfileData(file string) ([]byte, error) {
+	data, err := os.ReadFile(filepath.Join(e.Paths.Config, file))
+	if os.IsNotExist(err) && file == defaultProfileFile {
+		return os.ReadFile(filepath.Join(e.Paths.Config, legacyProfileFile))
+	}
+	return data, err
 }
 
 func (e *Engine) writeProfile(name string, b Bundle) error {
@@ -201,7 +210,7 @@ func (e *Engine) CreateProfile(name, source string, picked []ProfileApp) error {
 		return err
 	}
 	if name == DefaultProfile {
-		return fmt.Errorf("%q is the profile in heron.json; pick another name", DefaultProfile)
+		return fmt.Errorf("%q is the profile in %s; pick another name", DefaultProfile, defaultProfileFile)
 	}
 	if _, err := os.Stat(filepath.Join(e.Paths.Config, profilePath(name))); err == nil {
 		return fmt.Errorf("profile %s already exists", name)

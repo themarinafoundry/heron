@@ -295,10 +295,6 @@ func (e *Engine) screen(files map[string][]byte) error {
 	return nil
 }
 
-// RepoFile is the one file the sync repository tracks. Everything else in the configuration
-// folder is this Mac's expanded copy of it, which capture, restore and the Settings tab use.
-const RepoFile = "heron.json"
-
 // snapshot packs the configuration folder into a bundle after the policy check.
 func (e *Engine) snapshot() (Bundle, error) {
 	home, err := os.UserHomeDir()
@@ -344,7 +340,7 @@ func decodeBundle(data []byte) (Bundle, error) {
 	return b, nil
 }
 
-// expand turns heron.json data into folder files, validated and policy-checked.
+// expand turns profile data into folder files, validated and policy-checked.
 func (e *Engine) expand(data []byte) (map[string][]byte, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -361,7 +357,7 @@ func (e *Engine) expand(data []byte) (map[string][]byte, error) {
 	return files, e.screen(files)
 }
 
-// pack writes heron.json from the folder. It is the same file heron export writes,
+// pack writes the active profile from the folder. It is the same file heron export writes,
 // without the export time, so an unchanged folder gives an unchanged file.
 func (e *Engine) pack() error {
 	b, err := e.snapshot()
@@ -471,12 +467,12 @@ func (e *Engine) mirror(want map[string][]byte, kind string) error {
 	return nil
 }
 
-// unpack expands the repository's heron.json into the folder.
+// unpack expands the repository's active profile into the folder.
 func (e *Engine) unpack(kind string) error {
 	file := e.activeFile()
-	data, err := os.ReadFile(filepath.Join(e.Paths.Config, file))
-	if os.IsNotExist(err) && file == RepoFile {
-		return nil // a repository from before heron.json; its files are already in place
+	data, err := e.readProfileData(file)
+	if os.IsNotExist(err) && file == defaultProfileFile {
+		return nil // a folder-layout repository; its files are already in place
 	}
 	if err != nil {
 		return err

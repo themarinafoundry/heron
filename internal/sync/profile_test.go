@@ -11,6 +11,32 @@ import (
 
 const profileApps = "cask zed +settings\nbrew antidote\ncask orca\n"
 
+func TestProfilePathsAndListing(t *testing.T) {
+	for _, name := range []string{"", "default", "vm"} {
+		wantName := name
+		if wantName == "" {
+			wantName = "default"
+		}
+		file := profilePath(name)
+		if file != "profiles/"+wantName+".json" || !isProfileFile(file) || profileName(file) != wantName {
+			t.Fatalf("profile %q has invalid path %q", name, file)
+		}
+	}
+	e, _ := fileEngine(t, "")
+	choices := profileFixture(t, e)
+	if err := e.CreateProfile("vm", "default", profilePicked(choices)); err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := e.Profiles()
+	want := []ProfileInfo{
+		{Name: "default", File: "profiles/default.json", Apps: 3, Active: true},
+		{Name: "vm", File: "profiles/vm.json", Apps: 1},
+	}
+	if err != nil || !reflect.DeepEqual(profiles, want) {
+		t.Fatalf("profiles = %+v, %v; want %+v", profiles, err, want)
+	}
+}
+
 func profileFixture(t *testing.T, e *Engine) []ProfileApp {
 	t.Helper()
 	writeTree(t, e.Paths.Config, map[string]string{
@@ -93,7 +119,7 @@ func TestUseProfileSavesAndRestores(t *testing.T) {
 	if err := e.CreateProfile("vm", "default", profilePicked(choices)); err != nil {
 		t.Fatal(err)
 	}
-	original := profileReadFile(t, filepath.Join(e.Paths.Config, RepoFile))
+	original := profileReadFile(t, filepath.Join(e.Paths.Config, defaultProfileFile))
 	if err := e.UseProfile("vm"); err != nil {
 		t.Fatal(err)
 	}
@@ -123,8 +149,8 @@ func TestUseProfileSavesAndRestores(t *testing.T) {
 	if got := profileReadBundle(t, e, "vm").Apps; !reflect.DeepEqual(got, []string{"cask zed +settings", "brew jq"}) {
 		t.Fatalf("packed vm apps = %q", got)
 	}
-	if got := profileReadFile(t, filepath.Join(e.Paths.Config, RepoFile)); !bytes.Equal(got, original) {
-		t.Fatal("packing vm changed heron.json")
+	if got := profileReadFile(t, filepath.Join(e.Paths.Config, defaultProfileFile)); !bytes.Equal(got, original) {
+		t.Fatal("packing vm changed profiles/default.json")
 	}
 	if err := e.UseProfile("default"); err != nil {
 		t.Fatal(err)
@@ -216,7 +242,7 @@ func TestProfilesSyncAcrossMacs(t *testing.T) {
 	if err := a.CreateProfile("vm", "default", profilePicked(choices)); err != nil {
 		t.Fatal(err)
 	}
-	if got := tracked(t, a); got != ".gitignore\nheron.json\nprofiles/vm.json" {
+	if got := tracked(t, a); got != ".gitignore\nprofiles/default.json\nprofiles/vm.json" {
 		t.Fatalf("tracked files:\n%s", got)
 	}
 	if got := gitTest(t, "--git-dir", bare, "rev-parse", "main"); got != a.head() {
@@ -271,5 +297,38 @@ func TestProfilesSyncAcrossMacs(t *testing.T) {
 	}
 	if a.Profile() != "default" || b.Profile() != "vm" {
 		t.Fatal("sync changed a Mac's active profile")
+	}
+}
+
+func TestIncomingInactiveDefaultAcrossMove(t *testing.T) {
+	bare, a, _ := setup(t)
+	choices := profileFixture(t, a)
+	if err := a.CreateProfile("vm", "default", profilePicked(choices)); err != nil {
+		t.Fatal(err)
+	}
+	legacyProfileRepo(t, a)
+	gitTest(t, "-C", a.Paths.Config, "push", "-q")
+	b, _ := clone(t, bare)
+	if err := b.setProfile("vm"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.unpack("profile"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.AutoSync("migrate"); err != nil {
+		t.Fatal(err)
+	}
+	in, err := b.Incoming()
+	if err != nil || in.Count != 1 || in.AppsChanged || in.SettingsChanged || len(in.Groups.Low) != 0 {
+		t.Fatalf("path-only migration changed inactive default: %+v, %v", in, err)
+	}
+	write(t, a, "heron.txt", profileApps+"brew jq\n")
+	if err := a.AutoSync("default apps"); err != nil {
+		t.Fatal(err)
+	}
+	in, err = b.Incoming()
+	want := []string{"profile default: changed (not the profile this Mac uses)"}
+	if err != nil || in.AppsChanged || in.SettingsChanged || !reflect.DeepEqual(in.Groups.Low, want) {
+		t.Fatalf("inactive default review = %+v, %v", in, err)
 	}
 }

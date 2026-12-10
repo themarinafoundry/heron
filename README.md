@@ -65,7 +65,7 @@ That's it. Add `--dry-run` to `capture`, `land` or `restore` to preview first.
 
 ### Without Git: copy one file
 
-Skip step 3 and carry `heron.json`, the same file Git sync uses (AirDrop, USB, email):
+Skip step 3 and carry `heron.json`, in the same format Git sync uses (AirDrop, USB, email):
 
 ```sh
 heron export ~/Desktop/heron.json      # on the Mac you already use, after capture
@@ -183,7 +183,7 @@ mas     497799835 Xcode
 
 Kinds are `tap`, `brew`, `cask` and `mas` (App Store), plus `vscode`, `go`, `cargo`, `npm` and `uv`. `+settings` syncs the app's settings and `+service` starts a formula as a background service.
 
-The Git repository tracks only `heron.json`, one `profiles/<name>.json` per extra profile, and `.gitignore`. They use the same format as `heron export`, without the export timestamp. `~/.config/heron/` is the expanded copy of the profile this Mac uses: heron packs it into that profile's file before each commit and unpacks incoming changes after clone or acceptance, backing up replaced files to `~/.local/state/heron/backups/sync/<time>/`. Edit `heron.txt` by hand, not the JSON files: heron regenerates them.
+The Git repository tracks only `profiles/default.json`, one `profiles/<name>.json` per extra profile, and `.gitignore`. They use the same format as `heron export`, without the export timestamp. `~/.config/heron/` is the expanded copy of the profile this Mac uses: heron packs it into that profile's file before each commit and unpacks incoming changes after clone or acceptance, backing up replaced files to `~/.local/state/heron/backups/sync/<time>/`. Edit `heron.txt` by hand, not the JSON files: heron regenerates them.
 
 ## Build from source
 
