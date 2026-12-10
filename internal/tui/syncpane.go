@@ -163,11 +163,8 @@ func (m SyncPane) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "capture":
 			m.busy, m.status = true, "Pushing…"
 			return m, func() tea.Msg { return syncPaneMsg{kind: "push", err: m.engine.Push()} }
-		case "land":
-			m.busy, m.status = true, "Restoring changed settings…"
-			return m, m.process("restore", "restore")
 		case "restore":
-			m.busy, m.status = true, "Apps installed and settings restored."
+			m.busy, m.status = true, "Settings restored."
 			return m, m.compare("compare")
 		}
 	case tea.KeyMsg:
@@ -210,8 +207,9 @@ func (m SyncPane) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.offerRestore {
 			m.offerRestore = false
 			if k == "y" || k == "Y" {
-				m.busy, m.status, m.err = true, "Installing new apps…", nil
-				return m, m.process("land", "land", "--all")
+				// Pull brings file changes only; apps are installed from the heron main screen.
+				m.busy, m.status, m.err = true, "Restoring settings…", nil
+				return m, m.process("restore", "restore")
 			}
 			return m, nil
 		}
@@ -345,7 +343,7 @@ func (m SyncPane) View() string {
 		fmt.Fprintln(&b, m.status)
 	}
 	if m.offerRestore {
-		fmt.Fprintln(&b, "Install missing apps and restore settings on this Mac? y/N")
+		fmt.Fprintln(&b, "Restore settings on this Mac? y/N")
 	}
 	if m.help {
 		fmt.Fprintln(&b, "↑↓/j/k move | PgUp/PgDn page | g/G top/bottom | r refresh | q quit\nPush captures settings first. Pull brings GitHub's changes to this Mac.")

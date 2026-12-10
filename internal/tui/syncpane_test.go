@@ -119,7 +119,7 @@ func TestSyncPanePullAndRestoreCommands(t *testing.T) {
 			m, _ = paneDeliver(m, m.Init())
 			m, cmd := panePress(m, "l")
 			m, cmd = paneDeliver(m, cmd)
-			if !strings.Contains(m.View(), "Install missing apps and restore settings on this Mac? y/N") {
+			if !strings.Contains(m.View(), "Restore settings on this Mac? y/N") {
 				t.Fatal(m.View())
 			}
 			m, _ = paneDeliver(m, cmd)
@@ -131,9 +131,8 @@ func TestSyncPanePullAndRestoreCommands(t *testing.T) {
 				return
 			}
 			m, cmd = paneDeliver(m, cmd)
-			m, cmd = paneDeliver(m, cmd)
 			m, _ = paneDeliver(m, cmd)
-			want := [][]string{{m.executable, "land", "--all"}, {m.executable, "restore"}}
+			want := [][]string{{m.executable, "restore"}}
 			if !reflect.DeepEqual(*argv, want) || m.offerRestore || m.busy {
 				t.Fatal(*argv, m)
 			}
@@ -239,9 +238,9 @@ func TestSyncPaneErrorsStopSequence(t *testing.T) {
 	if cmd != nil || m.err == nil || m.busy || len(*argv) > 0 {
 		t.Fatal(m)
 	}
-	v, cmd = m.Update(syncPaneProcessMsg{kind: "land", err: errors.New("install failed")})
+	v, cmd = m.Update(syncPaneProcessMsg{kind: "restore", err: errors.New("restore failed")})
 	if cmd != nil || v.(SyncPane).err == nil || len(*argv) > 0 {
-		t.Fatal("restore ran after failed install")
+		t.Fatal("kept going after a failed restore")
 	}
 	m, _, _, _ = paneFixture()
 	m, _ = paneDeliver(m, m.Init())
