@@ -33,32 +33,6 @@ func contains(list []string, name string) bool {
 	}
 	return false
 }
-func Drift(r brew.Runner, bin string, entries []manifest.Entry) ([]manifest.Entry, error) {
-	var out []manifest.Entry
-	for _, k := range []string{"brew", "cask"} {
-		args := []string{"leaves", "--installed-on-request"}
-		if k == "cask" {
-			args = []string{"list", "--cask"}
-		}
-		list, e := names(r, bin, args...)
-		if e != nil {
-			return nil, e
-		}
-		for _, n := range list {
-			found := false
-			for _, x := range entries {
-				if x.Kind == k && Same(x.Name, n) {
-					found = true
-					break
-				}
-			}
-			if !found {
-				out = append(out, manifest.Entry{Kind: k, Name: n})
-			}
-		}
-	}
-	return out, nil
-}
 func Plan(r brew.Runner, bin string, entries []manifest.Entry, trust brew.Trust, apps []scan.App) ([]Item, error) {
 	formula, e := names(r, bin, "list", "--formula")
 	if e != nil {

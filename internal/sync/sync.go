@@ -106,9 +106,21 @@ const gitignore = `# heron syncs only profiles/<name>.json.
 !/.gitignore
 `
 
+// rules are a .gitignore's patterns without comments and blank lines.
+func rules(s string) string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			out = append(out, l)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// ignore writes the .gitignore, unless one with the same patterns is there already.
 func (e *Engine) ignore() error {
 	path := filepath.Join(e.Paths.Config, ".gitignore")
-	if b, err := os.ReadFile(path); err == nil && string(b) == gitignore {
+	if b, err := os.ReadFile(path); err == nil && rules(string(b)) == rules(gitignore) {
 		return nil
 	}
 	return os.WriteFile(path, []byte(gitignore), 0644)

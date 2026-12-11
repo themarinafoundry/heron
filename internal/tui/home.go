@@ -14,16 +14,24 @@ import (
 	"github.com/themarinafoundry/heron/internal/status"
 )
 
-// HomeData keeps the home screen independent of disk, Homebrew, and sync details.
+// HomeData keeps heron scout independent of disk, Homebrew, and Git details.
 type HomeData struct {
 	Profiles    func() ([]HomeProfile, string, error)
 	Installed   func() ([]manifest.Entry, error)
 	ProfileApps func(string) ([]manifest.Entry, error)
-	Add, Remove func(string, manifest.Entry) error
-	// Sync records the edits made with Space on this Mac, without pushing; heron calls it
-	// once, on quit.
+	// Differs compares this Mac's settings with a profile's, by settings id (the app name
+	// in lower case, such as zsh or ghostty): the lines that differ, + only on this Mac.
+	Differs func(string) (map[string][]string, error)
+	// Add puts an app in a profile with this Mac's settings; Update saves this Mac's
+	// settings into the profile; Remove takes an app and its settings out.
+	Add, Update, Remove func(string, manifest.Entry) error
+	// Sync records the edits in the profile files, without pushing; heron calls it once,
+	// on quit.
 	Sync func() error
 }
+
+// SettingsID is the settings name of an entry: zsh, ghostty, orca for stablyai/orca/orca.
+func SettingsID(e manifest.Entry) string { return strings.ToLower(filepath.Base(e.Name)) }
 
 type HomeProfile struct{ Name string }
 
@@ -113,6 +121,7 @@ type homeLoaded struct {
 	active    string
 	installed []manifest.Entry
 	apps      map[string][]manifest.Entry
+	differs   map[string]map[string][]string
 }
 
 // homeProgress reports that step n of the load finished (or failed).
@@ -124,9 +133,9 @@ type homeProgress struct {
 
 // homePending is a change marked with Space, applied only when the user saves on quit.
 type homePending struct {
-	profile string
-	entry   manifest.Entry
-	add     bool
+	profile     string
+	entry       manifest.Entry
+	add, update bool
 }
 
 // homeApplied reports that pending change n was written (or failed).
@@ -145,6 +154,8 @@ type Home struct {
 	active                               string
 	installed                            []manifest.Entry
 	apps                                 map[string][]manifest.Entry
+	differs                              map[string]map[string][]string // profile → settings id → lines
+	detail                               bool                           // Enter shows the settings differences
 	profile, cursor, pane, width, height int
 	steps                                []homeStep
 	step                                 int // index of the running load step; len(steps) when done
@@ -202,6 +213,20 @@ func NewHome(data HomeData) Home {
 			}
 			return nil
 		}},
+		{"Comparing settings with this Mac", func(r *homeLoaded) error {
+			r.differs = map[string]map[string][]string{}
+			for _, p := range r.profiles {
+				if data.Differs == nil {
+					continue
+				}
+				d, err := data.Differs(p.Name)
+				if err != nil {
+					return err
+				}
+				r.differs[p.Name] = d
+			}
+			return nil
+		}},
 	}
 	m.busy = m.steps[0].label
 	return m
@@ -247,17 +272,31 @@ func (m Home) current() (homeRow, bool) {
 }
 func (m Home) pageSize() int { return max(1, m.height-7) }
 
+// differ returns the settings lines that differ between this Mac and the profile for a row
+// that is installed and in the profile.
+func (m Home) differ(r homeRow) []string {
+	if r.state != homeInProfile {
+		return nil
+	}
+	return m.differs[m.profileName()][SettingsID(r.entry)]
+}
+
 func (m Home) pendingKey(profile string, e manifest.Entry) string {
 	return profile + "|" + homeKey(e)
 }
 
 // toggle marks or unmarks a change for the highlighted app; nothing is written yet.
-func (m *Home) toggle(r homeRow) {
+// update marks saving this Mac's settings into the profile instead of adding or removing.
+func (m *Home) toggle(r homeRow, update bool) {
 	if r.state == homeOutsideProfile && r.entry.Kind == "app" {
-		m.notice = "heron can't install this app: no Homebrew cask matches it."
+		m.notice = "heron can't add this app: no Homebrew cask matches it."
 		return
 	}
 	k := m.pendingKey(m.profileName(), r.entry)
+	if _, ok := m.pending[k]; !ok && update && len(m.differ(r)) == 0 {
+		m.notice = "This Mac's settings for " + SettingsID(r.entry) + " already match the profile."
+		return
+	}
 	if _, ok := m.pending[k]; ok {
 		delete(m.pending, k)
 		for i, o := range m.order {
@@ -267,7 +306,7 @@ func (m *Home) toggle(r homeRow) {
 			}
 		}
 	} else {
-		m.pending[k] = homePending{profile: m.profileName(), entry: r.entry, add: r.state == homeOutsideProfile}
+		m.pending[k] = homePending{profile: m.profileName(), entry: r.entry, add: !update && r.state == homeOutsideProfile, update: update}
 		m.order = append(m.order, k)
 	}
 	m.notice = ""
@@ -282,6 +321,9 @@ func (m Home) apply(n int) tea.Cmd {
 	fn := m.data.Remove
 	if p.add {
 		fn = m.data.Add
+	}
+	if p.update {
+		fn = m.data.Update
 	}
 	return func() tea.Msg {
 		if fn == nil {
@@ -338,7 +380,7 @@ func (m Home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.runStep(m.step, v.data)
 		}
 		m.step, m.busy = len(m.steps), ""
-		m.profiles, m.active, m.installed, m.apps = v.data.profiles, v.data.active, v.data.installed, v.data.apps
+		m.profiles, m.active, m.installed, m.apps, m.differs = v.data.profiles, v.data.active, v.data.installed, v.data.apps, v.data.differs
 		m.profile = 0
 		for i, p := range m.profiles {
 			if p.Name == m.active {
@@ -362,7 +404,7 @@ func (m Home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.busy = ""
 		if v.err != nil {
 			m.saveFailed, m.err = true, v.err
-			m.notice = "Changes written, but heron sync can't see them yet. q quits."
+			m.notice = "Saved in the profile files but not recorded. q quits."
 			return m, nil
 		}
 		m.saved = len(m.saving)
@@ -387,6 +429,18 @@ func (m Home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.err = nil
+		if m.detail {
+			switch k {
+			case "u":
+				if r, ok := m.current(); ok {
+					m.toggle(r, true)
+				}
+				m.detail = false
+			case "q", "esc", "enter":
+				m.detail = false
+			}
+			return m, nil
+		}
 		switch k {
 		case "q", "esc":
 			if len(m.pending) == 0 || m.saveFailed {
@@ -405,9 +459,17 @@ func (m Home) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			} else {
 				m.cursor = moveCursor(m.cursor, len(m.rows()), m.pageSize(), k)
 			}
-		case " ":
+		case " ", "u":
 			if r, ok := m.current(); ok && m.pane == 1 {
-				m.toggle(r)
+				m.toggle(r, k == "u")
+			}
+		case "enter":
+			if r, ok := m.current(); ok && m.pane == 1 {
+				if len(m.differ(r)) == 0 {
+					m.notice = "No settings differences for " + SettingsID(r.entry) + "."
+				} else {
+					m.detail = true
+				}
 			}
 		}
 	}
@@ -428,7 +490,10 @@ func (m Home) View() string {
 	right := max(1, width-left-3)
 	rows := m.rows()
 	var b strings.Builder
-	fmt.Fprintln(&b, title.Render(fit("heron · This Mac: "+m.active, width)))
+	fmt.Fprintln(&b, title.Render(fit("heron scout · this Mac compared with each profile · ● last landed", width)))
+	if m.detail {
+		return b.String() + m.detailView(width)
+	}
 	lh, rh := "Profiles", "Apps · "+m.profileName()
 	if m.pane == 0 {
 		lh = "> " + lh
@@ -465,9 +530,13 @@ func (m Home) View() string {
 				check = "[x]"
 			}
 			if p, ok := m.pending[m.pendingKey(m.profileName(), row.entry)]; ok {
-				check = "[-]" // marked to remove
-				if p.add {
+				switch {
+				case p.update:
+					check = "[~]" // marked to save this Mac's settings
+				case p.add:
 					check = "[+]" // marked to add
+				default:
+					check = "[-]" // marked to remove
 				}
 			}
 			prefix := "  "
@@ -481,13 +550,17 @@ func (m Home) View() string {
 			case "settings":
 				text = row.entry.Name + " (settings only)"
 			}
-			r = homeRowStyle(row.state).Bold(i == m.cursor && m.pane == 1).Render(fit(prefix+check+" "+text, right))
+			line := homeRowStyle(row.state).Bold(i == m.cursor && m.pane == 1).Render(prefix + check + " " + text)
+			if len(m.differ(row)) > 0 {
+				line += homeRowStyle(homeOutsideProfile).Render(" · settings differ")
+			}
+			r = fit(line, right)
 		} else if n == 0 && len(rows) == 0 {
 			r = "No apps"
 		}
 		fmt.Fprintln(&b, l+strings.Repeat(" ", max(0, left-lipgloss.Width(l)))+" │ "+r)
 	}
-	legend := homeRowStyle(homeInProfile).Render("green = in profile") + " · " + homeRowStyle(homeOutsideProfile).Render("yellow = not in profile") + " · " + homeRowStyle(homeMissing).Render("red = not installed")
+	legend := homeRowStyle(homeInProfile).Render("green = in profile") + " · " + homeRowStyle(homeOutsideProfile).Render("yellow = not in profile") + " · " + homeRowStyle(homeMissing).Render("red = not on this Mac")
 	fmt.Fprintln(&b, fit(legend, width))
 	message := m.notice
 	if m.busy != "" {
@@ -506,11 +579,46 @@ func (m Home) View() string {
 		}
 	}
 	if m.asking {
-		message = fmt.Sprintf("Save %d change(s) on this Mac? y Save · n Discard · Esc Back", len(m.pending))
+		message = fmt.Sprintf("Save %d change(s) to the profile files? y Save · n Discard · Esc Back", len(m.pending))
 	}
 	fmt.Fprintln(&b, fit(message, width))
-	fmt.Fprintln(&b, footer(width, "↑↓ Move", "Tab Profiles/Apps", "Space Mark [+] add / [-] remove", "q Quit"))
+	fmt.Fprintln(&b, footer(width, "↑↓ Move", "Tab Profiles/Apps", "Space [+] add / [-] remove", "u [~] save this Mac's settings", "Enter Differences", "q Quit"))
 	return b.String()
+}
+
+// detailView lists how the highlighted app's settings differ between this Mac and the profile.
+func (m Home) detailView(width int) string {
+	var b strings.Builder
+	r, _ := m.current()
+	fmt.Fprintln(&b, lipgloss.NewStyle().Bold(true).Render(ansi.Truncate(SettingsID(r.entry)+" settings: this Mac compared with profile "+m.profileName(), max(1, width), "…")))
+	fmt.Fprintln(&b, ansi.Truncate("+ only on this Mac · - only in the profile · ~ different", max(1, width), "…"))
+	lines := m.differ(r)
+	h := max(1, m.height-5)
+	for i, l := range lines {
+		if i == h {
+			fmt.Fprintf(&b, "… %d more\n", len(lines)-h)
+			break
+		}
+		fmt.Fprintln(&b, colorDiff(ansi.Truncate(l, max(1, width), "…")))
+	}
+	fmt.Fprintln(&b, footer(width, "u [~] save this Mac's settings into the profile", "Esc Back"))
+	return b.String()
+}
+
+func colorDiff(l string) string {
+	t := strings.TrimLeft(l, " ")
+	color := ""
+	switch {
+	case strings.HasPrefix(t, "+"):
+		color = "2"
+	case strings.HasPrefix(t, "-"):
+		color = "1"
+	case strings.HasPrefix(t, "~"):
+		color = "3"
+	default:
+		return l
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(color)).Render(l)
 }
 
 // Saved is how many marked changes were saved when the screen quit.

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/spf13/cobra"
 	"github.com/themarinafoundry/heron/internal/config"
 	"github.com/themarinafoundry/heron/internal/manifest"
 )
@@ -58,16 +57,27 @@ func TestDiscoverInstalledPreservesImport(t *testing.T) {
 		t.Fatal(warnings.String())
 	}
 }
-func TestHomeDataWithoutConfigAndInactiveEditing(t *testing.T) {
+
+func commandFile(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(s), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScoutEditsProfileFiles(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	p := config.Paths{Config: filepath.Join(t.TempDir(), "config"), State: t.TempDir()}
 	data, err := homeData(p, "brew")
 	if err != nil {
 		t.Fatal(err)
 	}
-	profiles, active, err := data.Profiles()
-	if err != nil || active != "default" || len(profiles) != 1 || profiles[0].Name != "default" {
-		t.Fatal(profiles, active, err)
+	profiles, landed, err := data.Profiles()
+	if err != nil || landed != "default" || len(profiles) != 0 {
+		t.Fatal(profiles, landed, err)
 	}
 	if es, err := data.ProfileApps("default"); err != nil || len(es) != 0 {
 		t.Fatal(es, err)
@@ -76,78 +86,31 @@ func TestHomeDataWithoutConfigAndInactiveEditing(t *testing.T) {
 	if err := data.Add("default", app); err != nil {
 		t.Fatal(err)
 	}
-	es, err := manifest.Read(p.Manifest(), false)
-	if err != nil || len(es) != 1 || !reflect.DeepEqual(es[0], app) {
+	if es, err := data.ProfileApps("default"); err != nil || !reflect.DeepEqual(es, []manifest.Entry{app}) {
 		t.Fatal(es, err)
 	}
-	commandFile(t, filepath.Join(p.Config, "profiles/vm.json"), `{"heron":1,"apps":["brew jq"]}`)
+	for _, gone := range []string{"heron.txt", "settings"} {
+		if _, err := os.Stat(filepath.Join(p.Config, gone)); !os.IsNotExist(err) {
+			t.Fatal(gone, "written outside the profile file")
+		}
+	}
+	commandFile(t, filepath.Join(p.Config, "profiles/vm.json"), `{"heron":1,"apps":["brew jq"],"settings":{"jq":[{"kind":"file","path":"~/.jq","content":"def x: 1;\\n"}]}}`)
 	if err := data.Add("vm", app); err != nil {
 		t.Fatal(err)
 	}
 	if err := data.Remove("vm", manifest.Entry{Kind: "brew", Name: "jq"}); err != nil {
 		t.Fatal(err)
 	}
-	es, err = data.ProfileApps("vm")
+	es, err := data.ProfileApps("vm")
 	if err != nil || !reflect.DeepEqual(es, []manifest.Entry{app}) {
 		t.Fatal(es, err)
 	}
-	if err := data.Remove("default", app); err != nil {
+	b, _ := os.ReadFile(filepath.Join(p.Config, "profiles/vm.json"))
+	if strings.Contains(string(b), "jq") {
+		t.Fatalf("removing jq left its settings: %s", b)
+	}
+	// Zsh comes with macOS: adding it needs this Mac's settings.
+	if err := data.Add("vm", settingsEntry("zsh")); err == nil || !strings.Contains(err.Error(), "no Zsh settings") {
 		t.Fatal(err)
-	}
-}
-func TestUninstallInstalledOutsideManifest(t *testing.T) {
-	// brew.Find must resolve an executable; the fake runner handles every invocation.
-	bin := t.TempDir()
-	commandFile(t, filepath.Join(bin, "brew"), "#!/bin/sh\n")
-	if err := os.Chmod(filepath.Join(bin, "brew"), 0755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	fake := &installedRunner{}
-	old := runner
-	runner = fake
-	t.Cleanup(func() { runner = old })
-	p := config.Paths{Config: filepath.Join(t.TempDir(), "config"), State: t.TempDir()}
-	run := func(args ...string) error {
-		cmd := &cobra.Command{Use: "heron"}
-		cmd.SetOut(&bytes.Buffer{})
-		cmd.SetErr(&bytes.Buffer{})
-		uninstallCommand(cmd, p)
-		cmd.SetArgs(args)
-		return cmd.Execute()
-	}
-	if err := run("uninstall", "--keep", "--yes", "zed"); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(strings.Join(fake.calls, "|"), "uninstall --cask zed") {
-		t.Fatal(fake.calls)
-	}
-	fake.calls = nil
-	if err := run("uninstall", "--keep", "--yes", "unmanaged-app"); err == nil {
-		t.Fatal("accepted unmanaged app")
-	}
-	for _, call := range fake.calls {
-		if strings.HasPrefix(call, "uninstall") {
-			t.Fatal("uninstalled unknown app", fake.calls)
-		}
-	}
-	// A negative response to the existing y/N prompt must not uninstall.
-	input, writer, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldIn := os.Stdin
-	os.Stdin = input
-	t.Cleanup(func() { os.Stdin = oldIn; input.Close() })
-	writer.WriteString("n\n")
-	writer.Close()
-	fake.calls = nil
-	if err := run("uninstall", "--keep", "zed"); err != nil {
-		t.Fatal(err)
-	}
-	for _, call := range fake.calls {
-		if strings.HasPrefix(call, "uninstall") {
-			t.Fatal("declined uninstall ran", fake.calls)
-		}
 	}
 }

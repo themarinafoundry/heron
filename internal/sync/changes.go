@@ -231,8 +231,10 @@ func within(files map[string][]byte, prefix string) map[string][]byte {
 	return out
 }
 
-// location names a settings file the way the Mac knows it: ~/.zshrc, the preferences of
-// com.example.app, or a database.
+// Location names a saved settings file (settings/<id>/...) the way the Mac knows it:
+// ~/.zshrc, the preferences of com.example.app, or a database.
+func Location(rel string) string { return location(rel) }
+
 func location(rel string) string {
 	parts := strings.SplitN(rel, "/", 3)
 	if len(parts) < 3 {

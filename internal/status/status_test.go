@@ -11,16 +11,6 @@ import (
 func fake(t *testing.T) *testhelper.Runner {
 	return &testhelper.Runner{T: t, Fixtures: map[string]string{"leaves --installed-on-request": "leaves", "list --cask": "casks", "list --formula": "formula", "tap": "taps"}}
 }
-func TestDrift(t *testing.T) {
-	r := fake(t)
-	got, err := Drift(r, "brew", []manifest.Entry{{Kind: "brew", Name: "mongodb/brew/mongodb-community"}, {Kind: "brew", Name: "redis"}, {Kind: "cask", Name: "stablyai/orca/orca"}, {Kind: "cask", Name: "ghostty"}})
-	if err != nil || len(got) != 1 || got[0].Name != "other" {
-		t.Fatalf("%v %v", got, err)
-	}
-	if r.Calls[0] != "leaves --installed-on-request" {
-		t.Fatal(r.Calls)
-	}
-}
 func TestPlan(t *testing.T) {
 	r := fake(t)
 	es := []manifest.Entry{{Kind: "tap", Name: "mongodb/brew"}, {Kind: "brew", Name: "mongodb/brew/mongodb-community"}, {Kind: "cask", Name: "t3-code"}, {Kind: "brew", Name: "other/tap/foo"}}

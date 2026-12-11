@@ -26,11 +26,11 @@ func TestOnlyMainCommandsAreVisible(t *testing.T) {
 		}
 	}
 	sort.Strings(shown)
-	if got := strings.Join(shown, ", "); got != "export, import, profile, profile create, profile delete, profile use, sync" {
+	if got := strings.Join(shown, ", "); got != "export, import, land, profile, profile create, profile delete, pull, push, scout" {
 		t.Fatal(got)
 	}
 	// Hidden commands still run.
-	if c, _, err := root.Find([]string{"land"}); err != nil || c.Name() != "land" {
-		t.Fatal("land missing", err)
+	if c, _, err := root.Find([]string{"doctor"}); err != nil || c.Name() != "doctor" {
+		t.Fatal("doctor missing", err)
 	}
 }

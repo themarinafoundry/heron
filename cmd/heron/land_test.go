@@ -1,6 +1,9 @@
 package main
 
 import (
+	"io"
+
+	syncengine "github.com/themarinafoundry/heron/internal/sync"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,33 +12,6 @@ import (
 	"github.com/themarinafoundry/heron/internal/manifest"
 	"github.com/themarinafoundry/heron/internal/status"
 )
-
-func TestPickEntries(t *testing.T) {
-	es := []manifest.Entry{
-		{Kind: "tap", Name: "mongodb/brew"},
-		{Kind: "brew", Name: "mongodb/brew/mongodb-community"},
-		{Kind: "cask", Name: "ghostty"},
-		{Kind: "mas", Name: "497799835", AppName: "Xcode"},
-	}
-	got, err := pickEntries(es, []string{"Ghostty", "mongodb-community", "xcode", "ghostty"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, x := range got {
-		names = append(names, x.Name)
-	}
-	if strings.Join(names, ",") != "ghostty,mongodb/brew/mongodb-community,497799835" {
-		t.Fatalf("got %v", names)
-	}
-	// The tap name matches the tap only, not formulae ending in "brew".
-	if got, _ := pickEntries(es, []string{"mongodb/brew"}); len(got) != 1 || got[0].Kind != "tap" {
-		t.Fatalf("tap: %v", got)
-	}
-	if _, err := pickEntries(es, []string{"ghostty", "zed", "arc"}); err == nil || !strings.Contains(err.Error(), "zed, arc") {
-		t.Fatalf("err %v", err)
-	}
-}
 
 func TestToInstall(t *testing.T) {
 	items := []status.Item{
@@ -50,39 +26,67 @@ func TestToInstall(t *testing.T) {
 	for _, c := range toInstall(items) {
 		got = append(got, c.String())
 	}
-	want := "tap b/new  · tap|cask zed|brew b/new/tool  · tap not trusted yet|vscode golang.go  · not checked; Homebrew skips it if installed"
+	want := "+ cask zed  install|+ brew b/new/tool  install · tap not trusted yet|+ vscode golang.go  install · not checked; Homebrew skips it if installed"
 	if strings.Join(got, "|") != want {
 		t.Fatalf("got %q", strings.Join(got, "|"))
 	}
 }
 
-func TestProfileEntries(t *testing.T) {
-	conf, state := t.TempDir(), t.TempDir()
-	t.Setenv("HOME", t.TempDir())
-	p := config.Paths{Config: conf, State: state}
-	machine := strings.TrimSuffix(filepath.Base(p.Machine()), ".txt")
-	commandFile(t, p.Manifest(), "cask ghostty\ncask zed\n")
-	commandFile(t, filepath.Join(conf, "profiles/vm.json"), `{"heron":1,"apps":["cask zed","brew jq","brew work-tool @work"],"machines":{"`+machine+`":["brew htop"],"other-mac":["brew btop"]}}`)
+func TestToUninstall(t *testing.T) {
+	dump := []byte("tap \"themarinafoundry/tap\"\nbrew \"jq\"\nbrew \"themarinafoundry/tap/heron\"\ncask \"zed\"\ncask \"orca\"\nbrew \"redis\", restart_service: :changed\n")
+	es := []manifest.Entry{{Kind: "brew", Name: "jq"}, {Kind: "cask", Name: "stablyai/orca/orca"}}
+	steps, err := toUninstall(dump, es)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range steps {
+		got = append(got, s.String())
+	}
+	want := "- cask zed  uninstall · not in the profile|- brew redis  uninstall · not in the profile"
+	if strings.Join(got, "|") != want {
+		t.Fatalf("got %q", strings.Join(got, "|"))
+	}
+}
 
-	es, other, err := profileEntries(p, "vm")
-	if err != nil || !other {
-		t.Fatal(other, err)
+func TestLandNeedsAProfileName(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	p := config.Paths{Config: t.TempDir(), State: t.TempDir()}
+	e, err := syncengine.New(p, runner, io.Discard, strings.NewReader(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := landArgs(e, nil); err == nil || !strings.Contains(err.Error(), "no profiles yet") {
+		t.Fatal(err)
+	}
+	commandFile(t, filepath.Join(p.Config, "profiles/vm.json"), `{"heron":1,"apps":["brew jq"]}`)
+	commandFile(t, filepath.Join(p.Config, "profiles/default.json"), `{"heron":1,"apps":[]}`)
+	if err := landArgs(e, nil); err == nil || !strings.Contains(err.Error(), "Profiles: default, vm") {
+		t.Fatal(err)
+	}
+	if err := landArgs(e, []string{"work"}); err == nil || !strings.Contains(err.Error(), `no profile "work". Profiles: default, vm`) {
+		t.Fatal(err)
+	}
+	if err := landArgs(e, []string{"vm"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEntriesAtReadsThisMacsList(t *testing.T) {
+	p := config.Paths{Config: t.TempDir(), State: t.TempDir()}
+	dir := t.TempDir()
+	commandFile(t, filepath.Join(dir, "heron.txt"), "cask zed\nbrew work-tool @work\n")
+	commandFile(t, filepath.Join(dir, "machines", filepath.Base(p.Machine())), "brew htop\n")
+	commandFile(t, filepath.Join(dir, "machines", "other-mac.txt"), "brew btop\n")
+	es, err := entriesAt(p, dir)
+	if err != nil {
+		t.Fatal(err)
 	}
 	var names []string
 	for _, x := range es {
 		names = append(names, x.Name)
 	}
-	if strings.Join(names, ",") != "zed,jq,htop" {
-		t.Fatalf("vm: %v", names)
-	}
-	// The profile this Mac uses comes from the folder.
-	for _, name := range []string{"", "default"} {
-		es, other, err = profileEntries(p, name)
-		if err != nil || other || len(es) != 2 || es[0].Name != "ghostty" {
-			t.Fatalf("%q: %v %v %v", name, es, other, err)
-		}
-	}
-	if _, _, err = profileEntries(p, "missing"); err == nil || !strings.Contains(err.Error(), "no profile") {
-		t.Fatal(err)
+	if strings.Join(names, ",") != "zed,htop" {
+		t.Fatal(names)
 	}
 }

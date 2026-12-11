@@ -50,6 +50,12 @@ func homeFixture(t *testing.T) Home {
 			}
 			return []manifest.Entry{homeEntry("cask", "zed"), homeEntry("cask", "ghostty")}, nil
 		},
+		Differs: func(name string) (map[string][]string, error) {
+			if name == "default" {
+				return map[string][]string{"zed": {"~ zed settings", "    ~ ~/.config/zed/settings.json", `        ~ theme: "a" → "b"`}}, nil
+			}
+			return nil, nil
+		},
 	}
 	m := NewHome(d)
 	next, _ := m.Update(m.load()())
@@ -184,7 +190,7 @@ func TestHomeSaveFailureKeepsScreen(t *testing.T) {
 	m, _ = homePress(m, "q")
 	m, cmd := homePress(m, "y")
 	m, quit := runCmd(t, m, cmd)
-	if quit || !strings.Contains(m.View(), "no network") || !strings.Contains(m.View(), "heron sync can't see them yet") {
+	if quit || !strings.Contains(m.View(), "no network") || !strings.Contains(m.View(), "not recorded") {
 		t.Fatal(m.View())
 	}
 	if _, cmd = homePress(m, "q"); cmd == nil {
@@ -233,7 +239,7 @@ func TestHomeErrors(t *testing.T) {
 func TestHomeLayout(t *testing.T) {
 	m := homeFixture(t)
 	view := m.View()
-	for _, want := range []string{"Space Mark [+] add / [-] remove", "q Quit"} {
+	for _, want := range []string{"Space [+] add / [-] remove", "q Quit"} {
 		if !strings.Contains(view, want) {
 			t.Fatal(want, view)
 		}
@@ -268,5 +274,34 @@ func TestHomeProfileColumnsAlign(t *testing.T) {
 	view := next.(Home).View()
 	if !strings.Contains(view, "> ● default") || !strings.Contains(view, "    vm") {
 		t.Fatal(view)
+	}
+}
+
+func TestHomeSettingsDiffer(t *testing.T) {
+	m := homeFixture(t)
+	if !strings.Contains(ansi.Strip(m.View()), "[x] cask zed · settings differ") {
+		t.Fatal(m.View())
+	}
+	var updated []string
+	m.data.Update = func(p string, e manifest.Entry) error { updated = append(updated, p+":"+e.Name); return nil }
+	m.pane = 1
+	m, _ = homePress(m, "enter")
+	if v := ansi.Strip(m.View()); !m.detail || !strings.Contains(v, "zed settings: this Mac compared with profile default") || !strings.Contains(v, `~ theme: "a" → "b"`) {
+		t.Fatal(v)
+	}
+	m, _ = homePress(m, "u")
+	if m.detail || !strings.Contains(ansi.Strip(m.View()), "[~] cask zed") {
+		t.Fatal(m.View())
+	}
+	m.cursor = 1 // jq: not in the profile, nothing to compare
+	m, _ = homePress(m, "u")
+	if !strings.Contains(m.View(), "already match") || len(m.pending) != 1 {
+		t.Fatal(m.View())
+	}
+	m, _ = homePress(m, "q")
+	m, cmd := homePress(m, "y")
+	runCmd(t, m, cmd)
+	if len(updated) != 1 || updated[0] != "default:zed" {
+		t.Fatal(updated)
 	}
 }

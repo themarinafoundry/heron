@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 
@@ -12,6 +11,8 @@ import (
 	"github.com/themarinafoundry/heron/internal/brew"
 	"github.com/themarinafoundry/heron/internal/config"
 	"github.com/themarinafoundry/heron/internal/manifest"
+	"github.com/themarinafoundry/heron/internal/scan"
+	"github.com/themarinafoundry/heron/internal/settings"
 	"github.com/themarinafoundry/heron/internal/status"
 	syncengine "github.com/themarinafoundry/heron/internal/sync"
 	"github.com/themarinafoundry/heron/internal/tui"
@@ -30,70 +31,6 @@ var interactive = func() bool {
 	return true
 }
 
-// profileEntries is entries(p) for another profile: its app list and this Mac's machine
-// list in it, filtered by this Mac's tags. other is false when name is the profile this
-// Mac already uses (or empty), whose folder is read as usual.
-func profileEntries(p config.Paths, name string) (es []manifest.Entry, other bool, err error) {
-	if name == "" {
-		es, err = entries(p)
-		return es, false, err
-	}
-	e, err := syncengine.New(p, runner, io.Discard, strings.NewReader(""))
-	if err != nil {
-		return nil, false, err
-	}
-	if name == e.Profile() {
-		es, err = entries(p)
-		return es, false, err
-	}
-	machine := strings.TrimSuffix(filepath.Base(p.Machine()), ".txt")
-	apps, local, err := e.ProfileLists(name, machine)
-	if err != nil {
-		return nil, false, err
-	}
-	a, err := manifest.Parse(strings.NewReader(strings.Join(apps, "\n")), "profile "+name)
-	if err != nil {
-		return nil, false, err
-	}
-	b, err := manifest.Parse(strings.NewReader(strings.Join(local, "\n")), "profile "+name+" machines/"+machine+".txt")
-	if err != nil {
-		return nil, false, err
-	}
-	tags, err := config.Lines(filepath.Join(p.State, "tags"))
-	if err != nil {
-		return nil, false, err
-	}
-	return manifest.Effective(append(a, b...), tags), true, nil
-}
-
-// pickEntries returns the list entries the names refer to. A name matches an entry's full
-// name (mongodb/brew/mongodb-community), its last part (mongodb-community) or, for App
-// Store apps, the app name, ignoring case.
-func pickEntries(es []manifest.Entry, names []string) ([]manifest.Entry, error) {
-	var out []manifest.Entry
-	var unknown []string
-	seen := map[int]bool{}
-	for _, n := range names {
-		found := false
-		for i, x := range es {
-			if strings.EqualFold(x.Name, n) || (x.Kind != "tap" && strings.EqualFold(path.Base(x.Name), n)) || (x.AppName != "" && strings.EqualFold(x.AppName, n)) {
-				found = true
-				if !seen[i] {
-					seen[i] = true
-					out = append(out, x)
-				}
-			}
-		}
-		if !found {
-			unknown = append(unknown, n)
-		}
-	}
-	if len(unknown) > 0 {
-		return nil, fmt.Errorf("not in your app list: %s\nAdd apps in heron: run heron, then press Space on the app", strings.Join(unknown, ", "))
-	}
-	return out, nil
-}
-
 func plural(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
@@ -101,215 +38,480 @@ func plural(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-// landChoice is one row of the land picker.
-type landChoice struct {
-	entry manifest.Entry
-	note  string
+// entriesAt reads an expanded profile's app list with this Mac's machine list, filtered by
+// this Mac's tags.
+func entriesAt(p config.Paths, dir string) ([]manifest.Entry, error) {
+	a, err := manifest.Read(filepath.Join(dir, "heron.txt"), true)
+	if err != nil {
+		return nil, err
+	}
+	b, err := manifest.Read(filepath.Join(dir, "machines", filepath.Base(p.Machine())), true)
+	if err != nil {
+		return nil, err
+	}
+	tags, err := config.Lines(filepath.Join(p.State, "tags"))
+	if err != nil {
+		return nil, err
+	}
+	return manifest.Effective(append(a, b...), tags), nil
 }
 
-// toInstall turns status results into what land can install: entries that are missing
-// (or blocked by an untrusted tap) and kinds heron cannot check, which Homebrew skips
-// when they are already there. Taps on their own are included only when not tapped yet;
-// the taps that chosen apps need are added back by brew.WithTaps.
-func toInstall(items []status.Item) []landChoice {
-	var out []landChoice
+// sameApp reports whether two entries name the same app, allowing a tap prefix or a
+// renamed cask.
+func sameApp(a, b manifest.Entry) bool {
+	if a.Kind != b.Kind {
+		return false
+	}
+	if strings.EqualFold(a.Name, b.Name) {
+		return true
+	}
+	if a.Kind == "cask" {
+		return status.Same(a.Name, b.Name)
+	}
+	return strings.EqualFold(filepath.Base(a.Name), filepath.Base(b.Name))
+}
+
+// landStep is one change heron land can make: install, uninstall or restore settings.
+type landStep struct {
+	kind    string // "install", "uninstall" or "settings"
+	entry   manifest.Entry
+	recipe  recipes.Recipe
+	note    string
+	pending bool // settings of an app this run installs, restored after the install
+}
+
+func (s landStep) String() string {
+	switch s.kind {
+	case "install":
+		t := "+ " + s.entry.Kind + " " + s.entry.Name
+		if s.entry.AppName != "" {
+			t += " (" + s.entry.AppName + ")"
+		}
+		t += "  install"
+		if s.note != "" {
+			t += " · " + s.note
+		}
+		return t
+	case "uninstall":
+		return "- " + s.entry.Kind + " " + s.entry.Name + "  uninstall · not in the profile"
+	}
+	return "~ " + filepath.Base(s.recipe.Cask) + " settings  restore · " + s.note
+}
+
+// landPlan is every difference between this Mac and a profile.
+type landPlan struct {
+	steps   []landStep
+	outside []string // profile apps installed outside Homebrew, left alone
+}
+
+func (l landPlan) count(kind string) int {
+	n := 0
+	for _, s := range l.steps {
+		if s.kind == kind {
+			n++
+		}
+	}
+	return n
+}
+
+// toInstall picks what land can install from status results: missing entries, entries
+// blocked by an untrusted tap, and kinds heron cannot check, which Homebrew skips when they
+// are already there. Taps come along with the apps that need them (brew.WithTaps).
+func toInstall(items []status.Item) []landStep {
+	var out []landStep
 	for _, it := range items {
 		switch {
 		case it.Kind == "tap":
-			if it.Status != "trusted" {
-				out = append(out, landChoice{entry: it.Entry, note: "tap"})
-			}
 		case it.Status == "missing":
-			out = append(out, landChoice{entry: it.Entry})
+			out = append(out, landStep{kind: "install", entry: it.Entry})
 		case strings.HasPrefix(it.Status, "blocked"):
-			out = append(out, landChoice{entry: it.Entry, note: "tap not trusted yet"})
+			out = append(out, landStep{kind: "install", entry: it.Entry, note: "tap not trusted yet"})
 		case it.Status == "unknown":
-			out = append(out, landChoice{entry: it.Entry, note: "not checked; Homebrew skips it if installed"})
+			out = append(out, landStep{kind: "install", entry: it.Entry, note: "not checked; Homebrew skips it if installed"})
 		}
 	}
 	return out
 }
 
-func (c landChoice) String() string {
-	s := c.entry.Kind + " " + c.entry.Name
-	if c.entry.AppName != "" {
-		s += " (" + c.entry.AppName + ")"
+// toUninstall lists what Homebrew installed on request (a Brewfile dump) that the profile
+// doesn't list. heron itself is never on it.
+func toUninstall(dump []byte, es []manifest.Entry) ([]landStep, error) {
+	lines, _, err := parseBrewfile(dump, io.Discard)
+	if err != nil {
+		return nil, err
 	}
-	if c.note != "" {
-		s += "  · " + c.note
-	}
-	return s
-}
-
-// chooseInstall shows the picker. Everything starts selected; standalone taps are left
-// out of the picker because the apps that need them bring them along.
-func chooseInstall(choices []landChoice) ([]manifest.Entry, bool, error) {
-	var rows []tui.Choice
-	var idx []int
-	for i, c := range choices {
-		if c.entry.Kind == "tap" {
+	var out []landStep
+	for _, l := range lines {
+		x, err := manifest.ParseLine(l)
+		if err != nil || (x.Kind != "brew" && x.Kind != "cask") || filepath.Base(x.Name) == "heron" {
 			continue
 		}
-		rows = append(rows, tui.Choice{Text: c.String(), Selected: true})
-		idx = append(idx, i)
+		listed := false
+		for _, y := range es {
+			if sameApp(x, y) {
+				listed = true
+				break
+			}
+		}
+		if !listed {
+			out = append(out, landStep{kind: "uninstall", entry: manifest.Entry{Kind: x.Kind, Name: x.Name, Service: x.Service}})
+		}
 	}
-	if len(rows) == 0 {
-		return nil, true, nil
+	return out, nil
+}
+
+// planLand works out every change: apps to install, Homebrew apps not in the profile to
+// uninstall, and saved settings that differ from this Mac's.
+func planLand(p config.Paths, dir, bin string, es []manifest.Entry, trusted brew.Trust, se *settings.Engine) (landPlan, error) {
+	var plan landPlan
+	apps, err := scan.Apps(runner, bin, p.State)
+	if err != nil {
+		return plan, err
 	}
-	picked, ok, err := tui.Pick(fmt.Sprintf("Choose what to install (%d). Space toggles, Enter installs, q quits.", len(rows)), rows)
+	items, err := status.Plan(runner, bin, es, trusted, apps)
+	if err != nil {
+		return plan, err
+	}
+	installs := toInstall(items)
+	for _, it := range items {
+		if it.Status == "installed outside Homebrew" {
+			plan.outside = append(plan.outside, it.Name)
+		}
+	}
+	dump, err := runner.Run(bin, "bundle", "dump", "--file=-")
+	if err != nil {
+		return plan, err
+	}
+	uninstalls, err := toUninstall(dump, es)
+	if err != nil {
+		return plan, err
+	}
+	all, err := recipes.Load(dir)
+	if err != nil {
+		return plan, err
+	}
+	var restores []landStep
+	for _, r := range all {
+		id := filepath.Base(r.Cask)
+		if st, err := os.Stat(filepath.Join(dir, "settings", id)); err != nil || !st.IsDir() {
+			continue
+		}
+		// Settings come with the profile's apps, or on their own for what no app line
+		// installs, such as Zsh.
+		listed := r.System || r.CustomNoCask
+		for _, x := range es {
+			listed = listed || r.Covers(x.Kind, x.Name)
+		}
+		if !listed {
+			continue
+		}
+		installing := false
+		for _, s := range installs {
+			installing = installing || r.Covers(s.entry.Kind, s.entry.Name)
+		}
+		if installing {
+			restores = append(restores, landStep{kind: "settings", recipe: r, note: "after installing", pending: true})
+			continue
+		}
+		if !se.Installed(r) {
+			continue
+		}
+		rp, err := se.PlanRestore(r)
+		if err != nil {
+			return plan, fmt.Errorf("%s settings: %w", id, err)
+		}
+		if len(rp.Actions) == 0 {
+			continue
+		}
+		var touched []string
+		for _, a := range rp.Actions {
+			d, _, _ := strings.Cut(a.Description, " (")
+			touched = append(touched, d)
+		}
+		restores = append(restores, landStep{kind: "settings", recipe: r, note: strings.Join(touched, ", ")})
+	}
+	plan.steps = append(append(append(plan.steps, installs...), restores...), uninstalls...)
+	return plan, nil
+}
+
+// chooseLand shows the plan as a picker. Installs and settings start ticked; uninstalls
+// start unticked, so nothing is removed unless chosen.
+func chooseLand(profile string, plan landPlan) ([]landStep, bool, error) {
+	rows := make([]tui.Choice, len(plan.steps))
+	for i, s := range plan.steps {
+		rows[i] = tui.Choice{Text: s.String(), Selected: s.kind != "uninstall"}
+	}
+	picked, ok, err := tui.Pick(fmt.Sprintf("Land profile %s on this Mac. Space toggles, Enter applies, q quits. Uninstalls start unticked.", profile), rows)
 	if err != nil || !ok {
 		return nil, ok, err
 	}
-	var out []manifest.Entry
+	var out []landStep
 	for i, c := range picked {
 		if c.Selected {
-			out = append(out, choices[idx[i]].entry)
+			out = append(out, plan.steps[i])
 		}
 	}
 	return out, true, nil
 }
 
-// savedSettings returns the settings ids of entries that have a captured snapshot.
-func savedSettings(p config.Paths, es []manifest.Entry) []string {
-	all, err := recipes.Load(p.Config)
-	if err != nil {
-		return nil
+// install installs entries with Homebrew, offering to trust third-party taps first.
+func install(bin string, install, all []manifest.Entry, trusted brew.Trust) error {
+	install = brew.WithTaps(install, all)
+	if taps, items := brew.UntrustedTaps(trusted, install); len(taps) > 0 {
+		if left := brew.OfferTrust(runner, bin, taps, items); len(left) > 0 {
+			fmt.Println(ui.Dim("Trust one later with: heron trust <tap>"))
+		}
+		trusted = brew.LoadTrust(runner, bin)
+		var keep []manifest.Entry
+		var skipped []string
+		for _, x := range install {
+			if trusted.Trusted(x) {
+				keep = append(keep, x)
+			} else {
+				skipped = append(skipped, x.Name)
+			}
+		}
+		if len(skipped) > 0 {
+			fmt.Println(ui.Warn("Not installing (tap not trusted):"), strings.Join(skipped, ", "))
+		}
+		install = keep
 	}
-	var ids []string
-	seen := map[string]bool{}
-	for _, x := range es {
-		for _, r := range all {
-			if !r.Covers(x.Kind, x.Name) {
-				continue
-			}
-			if st, err := os.Stat(filepath.Join(p.Config, "settings", filepath.Base(r.Cask))); err == nil && st.IsDir() && !seen[r.Cask] {
-				seen[r.Cask] = true
-				ids = append(ids, r.Cask)
-			}
-			break
+	var names []string
+	for _, x := range install {
+		if x.Kind != "tap" {
+			names = append(names, x.Name)
 		}
 	}
-	return ids
+	if len(names) == 0 {
+		return nil
+	}
+	fmt.Printf("%s %s\n", ui.Warn(fmt.Sprintf("Installing (%d):", len(names))), strings.Join(names, ", "))
+	f, err := os.CreateTemp("", "heron-Brewfile-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err = f.WriteString(brew.Brewfile(install, trusted)); err != nil {
+		f.Close()
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	// --verbose shows Homebrew's own download and install progress.
+	if err = runner.Interactive(bin, "bundle", "install", "--verbose", "--file="+f.Name(), "--no-upgrade"); err != nil {
+		return err
+	}
+	fmt.Println(ui.OK("✓ Homebrew finished installing."))
+	return nil
 }
 
-// offerRestore runs heron restore for the apps that have saved settings. restore shows
-// what would change and asks y/N for each app, so this asks nothing itself.
-func offerRestore(cmd *cobra.Command, p config.Paths, es []manifest.Entry) {
-	ids := savedSettings(p, es)
-	if len(ids) == 0 {
-		return
+// restore writes a profile's saved settings for one app into this Mac, with a backup.
+func restore(se *settings.Engine, state string, r recipes.Recipe) error {
+	id := filepath.Base(r.Cask)
+	if r.QuitFirst {
+		running, err := se.Running(r)
+		if err != nil {
+			return fmt.Errorf("%s: can't check whether it is running: %w", id, err)
+		}
+		if running {
+			return fmt.Errorf("%s is running; quit it and run heron land again", r.Name)
+		}
 	}
-	fmt.Println()
-	fmt.Println(ui.Warn("Saved settings found for:"), strings.Join(ids, ", "))
-	c, _, err := cmd.Root().Find([]string{"restore"})
-	if err != nil || c == nil || c.RunE == nil {
-		fmt.Println(ui.Dim("Restore them with: heron restore " + strings.Join(ids, " ")))
-		return
+	rp, err := se.PlanRestore(r)
+	if err != nil {
+		return fmt.Errorf("%s: %w", id, err)
 	}
-	if err := c.RunE(c, ids); err != nil {
-		fmt.Println(ui.Bad("Restore: " + err.Error()))
-		fmt.Println(ui.Dim("Try again later with: heron restore " + strings.Join(ids, " ")))
+	if len(rp.Actions) == 0 {
+		fmt.Println(ui.Dim(id + ": settings already match"))
+		return nil
 	}
+	backup, err := se.ApplyRestore(r, state, rp, func(string) {})
+	if err != nil {
+		return fmt.Errorf("%s: restore failed (backup %s): %w", id, backup, err)
+	}
+	keys, files := 0, 0
+	for _, a := range rp.Actions {
+		keys += a.Keys
+		if a.Target != "" {
+			files++
+		}
+	}
+	fmt.Println(ui.OK(fmt.Sprintf("✓ %s settings restored: %s, %s", id, plural(keys, "setting", "settings"), plural(files, "file", "files"))) + ui.Dim(" · backup "+backup))
+	return nil
 }
 
-func uninstallCommand(root *cobra.Command, p config.Paths) {
-	var yes, release, keep bool
+// landArgs checks that exactly one profile is named, and names the profiles there are.
+func landArgs(engine *syncengine.Engine, args []string) error {
+	if len(args) == 1 {
+		return engine.HasProfile(args[0])
+	}
+	profiles, _ := engine.Profiles()
+	var names []string
+	for _, pr := range profiles {
+		names = append(names, pr.Name)
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("name the profile to land, such as heron land default. There are no profiles yet; make one with heron scout")
+	}
+	return fmt.Errorf("name one profile to land, such as heron land %s. Profiles: %s", names[0], strings.Join(names, ", "))
+}
+
+func landCommand(root *cobra.Command, p config.Paths) {
+	var all, pick, dry bool
 	c := &cobra.Command{
-		Use:   "uninstall <app>...",
-		Short: "Uninstall apps that are in the list from this Mac",
-		Long: "Uninstall apps from this Mac with Homebrew. Casks are removed without --zap, so the app's own\n" +
-			"preferences stay. heron then asks whether to also remove them from heron.txt so heron land does\n" +
-			"not install them again. Captured settings stay in the repository.",
-		Example: "  heron uninstall ghostty\n  heron uninstall redis --release   # also remove it from heron.txt",
-		Args:    cobra.MinimumNArgs(1),
+		Use:   "land <profile>",
+		Short: "Make this Mac match a profile: install, uninstall and restore settings",
+		Long: "Compare this Mac with a profile and change this Mac to match it: install the profile's apps,\n" +
+			"uninstall Homebrew apps the profile doesn't list, and restore its saved settings, with backups.\n" +
+			"By default heron lists every change to choose from (--pick); uninstalls start unticked.\n" +
+			"--all makes every change, and asks before uninstalling anything.",
+		Example: "  heron land default        # choose what to change\n  heron land vm --all       # make every change\n  heron land vm --dry-run   # only list the changes",
+		Args:    cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if release && keep {
-				return fmt.Errorf("use --release or --keep, not both")
+			engine, err := syncengine.New(p, runner, cmd.OutOrStdout(), cmd.InOrStdin())
+			if err != nil {
+				return err
 			}
-			es, err := entries(p)
-			if err != nil && !os.IsNotExist(err) {
+			if err = landArgs(engine, args); err != nil {
+				return err
+			}
+			if all && pick {
+				return fmt.Errorf("use --all or --pick, not both")
+			}
+			name := args[0]
+			dir, err := engine.Checkout(name, false)
+			if err != nil {
+				return err
+			}
+			defer os.RemoveAll(dir)
+			es, err := entriesAt(p, dir)
+			if err != nil {
 				return err
 			}
 			bin, err := brew.Find()
 			if err != nil {
 				return err
 			}
-			chosen, err := pickEntries(es, args)
-			if err != nil {
-				// A home-screen app need not be in heron.txt. Only Homebrew's
-				// own installed list may supply extra uninstall targets.
-				installed, loadErr := managedInstalledEntries(bin)
-				if loadErr != nil {
-					return loadErr
-				}
-				for _, x := range installed {
-					found := false
-					for _, existing := range es {
-						if existing.Kind == x.Kind && status.Same(existing.Name, x.Name) {
-							found = true
-							break
-						}
-					}
-					if !found {
-						es = append(es, x)
-					}
-				}
-				chosen, err = pickEntries(es, args)
+			if !dry {
+				d, err := brew.Ensure(runner, p.State)
 				if err != nil {
 					return err
 				}
+				bin = d.Brew
 			}
-			var can []manifest.Entry
-			for _, x := range chosen {
-				if hint := brew.UninstallHint(x); hint != "" {
-					fmt.Println(ui.Warn(x.Kind+" "+x.Name+":"), hint)
-					continue
-				}
-				can = append(can, x)
+			trusted := brew.LoadTrust(runner, bin)
+			se, err := makeSettingsEngine(dir)
+			if err != nil {
+				return err
 			}
-			if len(can) > 0 {
-				fmt.Println(ui.Warn("To uninstall:"))
-				for _, x := range can {
-					fmt.Println("  " + ui.Name(x.Kind+" "+x.Name))
-				}
-				if !yes && !brew.Confirm("Uninstall these from this Mac?") {
+			_ = se.LoadInstalled(bin)
+			fmt.Println(ui.Dim("Comparing this Mac with profile " + name + "…"))
+			plan, err := planLand(p, dir, bin, es, trusted, se)
+			if err != nil {
+				return err
+			}
+			for _, o := range plan.outside {
+				fmt.Println(ui.Dim(o + " is installed outside Homebrew; heron leaves it as it is (heron adopt " + o + " hands it to Homebrew)."))
+			}
+			if len(plan.steps) == 0 {
+				fmt.Println(ui.OK("✓ This Mac already matches profile " + name + "."))
+				if dry {
 					return nil
 				}
-				var failed []string
-				for _, x := range can {
-					if err := brew.Uninstall(runner, bin, x); err != nil {
-						fmt.Println(ui.Bad("✗ "+x.Kind+" "+x.Name+": ") + err.Error())
-						failed = append(failed, x.Name)
-						continue
-					}
-					fmt.Println(ui.OK("✓ Uninstalled " + x.Kind + " " + x.Name))
-				}
-				if len(failed) > 0 {
-					return fmt.Errorf("could not uninstall: %s", strings.Join(failed, ", "))
-				}
+				return engine.SetLanded(name)
 			}
-			drop := release
-			if !release && !keep && !yes {
-				drop = brew.Confirm("Also remove them from heron.txt so heron land doesn't install them again?")
-			}
-			if !drop {
-				fmt.Println(ui.Dim("They stay in your list. Remove them in heron: run heron, then press Space on the app"))
+			chosen := plan.steps
+			switch {
+			case dry:
+				fmt.Printf("Landing profile %s would change:\n", name)
+				for _, s := range plan.steps {
+					fmt.Println("  " + landColor(s))
+				}
 				return nil
-			}
-			for _, x := range chosen {
-				if err := manifest.Remove(p.Manifest(), x.Name, x.Kind); err != nil {
-					if err := manifest.Remove(p.Machine(), x.Name, x.Kind); err != nil {
-						fmt.Println(ui.Warn(x.Name+":"), err)
-						continue
+			case all:
+				if n := plan.count("uninstall"); n > 0 {
+					fmt.Printf("%s not in profile %s would be uninstalled:\n", plural(n, "app", "apps"), name)
+					for _, s := range plan.steps {
+						if s.kind == "uninstall" {
+							fmt.Println("  " + landColor(s))
+						}
+					}
+					if !brew.Confirm("Uninstall them?") {
+						chosen = nil
+						for _, s := range plan.steps {
+							if s.kind != "uninstall" {
+								chosen = append(chosen, s)
+							}
+						}
 					}
 				}
-				fmt.Println(ui.OK("✓ Removed " + x.Kind + " " + x.Name + " from the list"))
+			case !interactive():
+				return fmt.Errorf("profile %s needs %s; choose in a terminal, or run heron land %s --all", name, plural(len(plan.steps), "change", "changes"), name)
+			default:
+				var ok bool
+				if chosen, ok, err = chooseLand(name, plan); err != nil {
+					return err
+				}
+				if !ok {
+					fmt.Println(ui.Dim("Nothing changed."))
+					return nil
+				}
 			}
-			return autoSync(cmd, p, "remove")
+			var installs []manifest.Entry
+			var failed []string
+			for _, s := range chosen {
+				if s.kind == "install" {
+					installs = append(installs, s.entry)
+				}
+			}
+			if len(installs) > 0 {
+				if err := install(bin, installs, es, trusted); err != nil {
+					failed = append(failed, "install: "+err.Error())
+				}
+				_ = se.LoadInstalled(bin)
+			}
+			for _, s := range chosen {
+				if s.kind != "uninstall" {
+					continue
+				}
+				if err := brew.Uninstall(runner, bin, s.entry); err != nil {
+					failed = append(failed, s.entry.Name+": "+err.Error())
+					continue
+				}
+				fmt.Println(ui.OK("✓ Uninstalled " + s.entry.Kind + " " + s.entry.Name))
+			}
+			for _, s := range chosen {
+				if s.kind != "settings" {
+					continue
+				}
+				if s.pending && !se.Installed(s.recipe) {
+					failed = append(failed, filepath.Base(s.recipe.Cask)+": not installed, settings not restored")
+					continue
+				}
+				if err := restore(se, p.State, s.recipe); err != nil {
+					failed = append(failed, err.Error())
+				}
+			}
+			if len(failed) > 0 {
+				return fmt.Errorf("some changes didn't work:\n  %s", strings.Join(failed, "\n  "))
+			}
+			fmt.Println(ui.OK("✓ Landed profile " + name + "."))
+			return engine.SetLanded(name)
 		},
 	}
-	c.Flags().BoolVarP(&yes, "yes", "y", false, "Uninstall without asking (keeps the list unless --release)")
-	c.Flags().BoolVar(&release, "release", false, "Also remove the apps from heron.txt")
-	c.Flags().BoolVar(&keep, "keep", false, "Keep the apps in heron.txt without asking")
+	c.Flags().BoolVar(&all, "all", false, "Make every change without choosing (asks before uninstalling)")
+	c.Flags().BoolVar(&pick, "pick", false, "Choose the changes (the default)")
+	c.Flags().BoolVar(&dry, "dry-run", false, "List the changes without making them")
 	root.AddCommand(c)
+}
+
+func landColor(s landStep) string {
+	switch s.kind {
+	case "install":
+		return ui.OK(s.String())
+	case "uninstall":
+		return ui.Bad(s.String())
+	}
+	return ui.Warn(s.String())
 }

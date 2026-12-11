@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/themarinafoundry/heron/internal/manifest"
 	"github.com/themarinafoundry/heron/internal/scan"
@@ -64,23 +63,4 @@ func discoverInstalled(bin, state string, warnings io.Writer) (installedDiscover
 		known[x.Kind+":"+x.Name] = true
 	}
 	return installedDiscovery{Lines: lines, Sources: sources, Unmanaged: unmanaged}, nil
-}
-
-// managedInstalledEntries deliberately excludes apps merely found in /Applications.
-func managedInstalledEntries(bin string) ([]manifest.Entry, error) {
-	var es []manifest.Entry
-	for _, kind := range []string{"brew", "cask"} {
-		flag := "--formula"
-		if kind == "cask" {
-			flag = "--cask"
-		}
-		out, err := runner.Run(bin, "list", flag)
-		if err != nil {
-			return nil, err
-		}
-		for _, name := range strings.Fields(string(out)) {
-			es = append(es, manifest.Entry{Kind: kind, Name: name})
-		}
-	}
-	return es, nil
 }
