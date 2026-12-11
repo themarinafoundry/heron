@@ -8,12 +8,19 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ### Changed
 
-- Quitting the `heron` main screen with marked changes now asks "Save N change(s) on this Mac?". Saving writes the app and settings changes on this Mac only; nothing goes to GitHub until you push with `heron sync`. Before, saving also pushed.
-- In `heron sync`, `l` Pull now offers only "Restore settings from profile NAME on this Mac?", naming the profile this Mac uses. It no longer installs missing apps; install apps from the `heron` main screen. Restore still shows each change, asks y/N per app and backs up what it replaces.
+- **Breaking:** heron has four commands, each with one job. Run `heron` on its own to see them.
+  - `heron scout` is the screen plain `heron` used to open. It only edits profile files. Space on an app adds it to the profile with this Mac's settings, replacing settings the profile had, or removes it with its settings. An app whose settings differ from the profile's says "settings differ": Enter shows the differences and `u` saves this Mac's settings into the profile. Quitting asks before saving. Nothing is installed or uninstalled, and nothing goes to GitHub.
+  - `heron land <profile>` makes this Mac match a profile. It installs the profile's apps, uninstalls Homebrew apps the profile doesn't list, and restores its saved settings, with backups. It lists every change to choose from (`--pick`, the default). Uninstalls start unticked. `--all` makes every change and asks before uninstalling. A missing or unknown profile name is an error that lists the profiles.
+  - `heron push` sends the profile files to GitHub. It lists what it overwrites there and asks first. If another Mac pushed changes meanwhile, it lists them and keeps them; where both Macs changed the same file, this Mac's version wins. It never force-pushes.
+  - `heron pull` lists GitHub's changes and asks before updating this Mac's profile files. Where both changed the same file, it asks which version to keep. It installs nothing; `heron land` does.
+  - The first `heron push` or `heron pull` connects the Mac to GitHub: create a private repository or connect an existing one.
+- **Breaking:** each profile lives only in `profiles/<name>.json`. The working copy of one profile in `~/.config/heron` (`heron.txt`, `settings/`) is gone. The first command after upgrading moves it into its profile file once, and keeps a backup in `~/.local/state/heron/backups/folder-<time>/`. A Mac no longer "uses" a profile; `heron profile` marks with ● the one last landed on this Mac.
+- **Breaking:** `heron export <profile> <file>` and `heron import <file> <profile>` name the profile. Import only saves the profile; land it to apply it.
+- `heron profile create <name>` makes an empty profile; `--from <profile>` picks apps from another one.
 
-### Fixed
+### Removed
 
-- Adding an app to another profile on the `heron` main screen now brings the settings saved for it in a profile you already have. Before, only the app line was added, so the app's settings never reached the Macs using that profile. Settings the profile already has are kept.
+- **Breaking:** `heron sync` (and `fly`) with its screen and its `init`, `status`, `review`, `check` and `schedule` commands, `heron profile use`, `capture`, `restore`, `diff`, `uninstall`, `survey`, `hunt`, `drift`, `settings` and `settings add`/`remove`. Use `scout`, `land`, `push` and `pull` instead. A scheduled sync check from `heron sync schedule` stops working; remove it with `launchctl bootout gui/$(id -u)/dev.heron.sync` and delete `~/Library/LaunchAgents/dev.heron.sync.plist`.
 
 ## [0.2.6] - 2026-12-10
 

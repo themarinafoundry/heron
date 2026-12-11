@@ -10,7 +10,7 @@
 
 ---
 
-heron keeps a plain-text list of your apps, installs them with Homebrew, and carries their settings to your other Macs through a private GitHub repository. Nothing changes on a Mac until you've reviewed it.
+heron keeps **profiles**: lists of your apps with their settings, one file each. You edit profiles by comparing them with the Mac in front of you, apply one to a Mac to install its apps and restore its settings, and share them through a private GitHub repository. Nothing changes on a Mac, and nothing changes on GitHub, until you've seen what will change and said yes.
 
 It syncs **apps and their settings only**. Keys, tokens, passwords and personal data are blocked and never leave your Mac.
 
@@ -22,90 +22,83 @@ brew trust --tap themarinafoundry/tap
 brew install heron
 ```
 
-Needs macOS and [Homebrew](https://brew.sh). Sync through GitHub also needs Git and, for GitHub over HTTPS, the [GitHub CLI](https://cli.github.com): `heron sync init` offers to install them and sign you in to GitHub, asking before each step.
+Needs macOS and [Homebrew](https://brew.sh). Sharing through GitHub also needs Git and, for GitHub over HTTPS, the [GitHub CLI](https://cli.github.com): the first `heron push` or `heron pull` offers to install them and sign you in, asking before each step.
+
+## Four commands
+
+| Command | What it does |
+| --- | --- |
+| `heron scout` | Compare this Mac with each profile and edit the profiles. Changes only the profile files. |
+| `heron land <profile>` | Make this Mac match a profile: install its apps, uninstall Homebrew apps it doesn't list, restore its settings. |
+| `heron push` | Send the profile files to GitHub. Lists what it overwrites there and asks first. |
+| `heron pull` | Get profile changes from GitHub. Lists them and asks first. Installs nothing. |
+
+Run `heron` on its own to see them.
 
 ## Get started
 
 ### On the Mac you already use
 
-**1. Import** your apps into `heron.txt`. Pick with Space, confirm with Enter.
+**1. Scout.** heron shows your profiles on the left and this Mac's apps on the right. Press Space on the apps you want in the profile, then `q` and `y` to save.
 
 ```sh
-heron import
+heron scout
 ```
 
-**2. Capture** the settings of supported apps.
+Adding an app saves this Mac's settings for it too, such as Ghostty's config or your `.zshrc`.
+
+**2. Push** the profiles to a new private GitHub repository. The first push asks whether to create one (`c`) or connect one you have (`o`).
 
 ```sh
-heron capture
-```
-
-**3. Sync** to a new private GitHub repository.
-
-```sh
-heron sync init --create my-macs
+heron push
 ```
 
 ### On a new Mac
 
-**4. Land** your apps: get the list from GitHub, then install them. `heron land` shows what isn't installed yet and lets you choose (Space toggles, Enter installs); `heron land --all` installs everything without asking.
+**3. Pull** the profiles. The first pull asks for the repository: choose `o` and paste its URL.
 
 ```sh
-heron sync init --clone https://github.com/<you>/my-macs.git
-heron land
+heron pull
 ```
 
-**5. Restore** their settings. heron backs up every file before changing it.
+**4. Land** a profile: heron lists every change, ticked, and you choose with Space and apply with Enter. Uninstalls start unticked. `--all` makes every change (and asks before uninstalling), `--dry-run` only lists them.
 
 ```sh
-heron restore
+heron land default
 ```
 
-That's it. Add `--dry-run` to `capture`, `land` or `restore` to preview first.
+heron backs up every settings file before changing it, to `~/.local/state/heron/backups/`.
 
 ### Without Git: copy one file
 
-Skip step 3 and carry `heron.json`, in the same format Git sync uses (AirDrop, USB, email):
-
 ```sh
-heron export ~/Desktop/heron.json      # on the Mac you already use, after capture
-heron import ~/Desktop/heron.json      # on the new Mac: shows what changes, asks y/N
-heron land && heron restore
+heron export default ~/Desktop/heron.json      # on the Mac you already use
+heron import ~/Desktop/heron.json default      # on the new Mac: saves it as profile default
+heron land default
 ```
 
-The file holds your app list, any custom settings locations, and every captured settings file with the place it restores to. It goes through the same privacy checks as Git sync, and `import` backs up anything it replaces. If Git sync is also set up, importing commits and pushes the result.
+The file holds the profile's app list and saved settings, with the place each one restores to. It goes through the same privacy checks as GitHub.
 
 ### Profiles: a different set of apps for another machine
 
-Keep a smaller setup for a VM, or a work Mac, alongside your main one. Each profile is its own file with its own app list and settings.
+Keep a smaller setup for a VM or a work Mac next to your main one. Each profile has its own app list and settings; changing one never changes another.
 
 ```sh
-heron profile create vm      # on your Mac: pick the apps the VM needs (Space, then Enter)
-heron profile                # list profiles; * marks the one this Mac uses
+heron profile create vm                  # an empty profile; add apps with heron scout
+heron profile create vm --from default   # or pick apps from another profile
+heron profile                            # list profiles; ● marks the one last landed here
 ```
 
-On the VM:
-
-```sh
-heron sync init --clone https://github.com/<you>/my-macs.git --profile vm
-heron land && heron restore
-```
-
-Or without Git: `heron export --profile vm ~/Desktop/vm.json`, then `heron import ~/Desktop/vm.json` on the VM. Switch a machine later with `heron profile use <name>`. Profiles don't change each other: adding an app on your Mac doesn't add it to the VM.
+Then on the VM: `heron pull` and `heron land vm`.
 
 ## Day to day
 
-- **Add or remove an app:** run `heron`, press Space on the app (`[+]` add, `[-]` remove), then `q` and `y` to save on this Mac, and `heron sync` to push
-- **Install one app from the list:** `heron land ghostty`. heron then offers to restore its saved settings.
-- **Install another profile's apps without switching to it:** `heron land --profile vm`
-- **Uninstall an app:** `heron uninstall ghostty`. heron asks first, and asks again whether to take it off the list too.
-- **Save settings again after changing them:** `heron capture`
-- **Bring in changes from your other Macs:** `heron sync review`, then `heron land` and `heron restore`
-- **Get notified when another Mac changes something:** `heron sync schedule --every 1h`
+- **Add an app to a profile, or take one out:** `heron scout`, choose the profile, Space on the app (`[+]` add, `[-]` remove), `q`, `y`. Then `heron push`.
+- **Changed an app's settings?** `heron scout` marks it "settings differ". Enter shows how; `u` marks `[~]` to save this Mac's settings into the profile.
+- **Another Mac changed a profile:** `heron pull` shows the changes, then `heron land <profile>` applies them here.
+- **Both Macs changed the same profile:** `heron push` keeps the other Mac's changes and, where both changed the same file, uses this Mac's version. `heron pull` asks which one to keep. heron never force-pushes.
 
-Changes you make are committed and pushed automatically. Changes from other Macs wait until you accept them.
-
-Or just run `heron`: ↑↓ to move, Tab to switch between profiles and apps, Space to mark an app to add `[+]` or remove `[-]`, and `q` to quit (heron asks before saving on this Mac; `heron sync` pushes to GitHub). Every screen uses the same keys: `q` quits and `Esc` goes back.
+In `heron scout`: ↑↓ move, Tab switches between profiles and apps, Space marks, `u` saves settings, Enter shows differences, `q` quits (asking before it saves). Green is in the profile, yellow is only on this Mac, red is only in the profile.
 
 ## Supported apps
 
@@ -123,55 +116,41 @@ Or just run `heron`: ↑↓ to move, Tab to switch between profiles and apps, Sp
 | Zed | settings, keymap, tasks, themes and snippets |
 | Zsh | `.zshrc` |
 
-In the terminal interface, open an app in the Settings tab and press `x` on any key to keep it out of sync.
-
-### Any other app
-
-Tell heron where its settings live:
-
-```sh
-heron settings add "Raycast" ~/.config/raycast/ ~/Library/Preferences/com.raycast.macos.plist
-```
-
-This is saved in `~/.config/heron/app-settings.toml`, which you can also edit by hand. To make an app built in for everyone, open a pull request with a recipe; see [CONTRIBUTING.md](CONTRIBUTING.md).
+Other apps are installed and uninstalled, without settings. To add settings for an app, open a pull request with a recipe; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Privacy and safety
 
 - A built-in [policy](policy/sensitive.toml) blocks anything that looks like a secret, account or personal data, and never reads places like `~/.ssh`, `~/.aws` or the keychain. Every commit is checked again before it's made.
-- A file with a secret in it (for example an API key exported in `.zshrc`) is skipped whole. Move the secret to a file heron doesn't sync, such as `~/.zshrc.local`, and source it.
-- `restore` merges into your existing settings, keeps anything that exists only on this Mac, and backs up first to `~/.local/state/heron/backups/`.
+- A settings file with a secret in it (for example an API key exported in `.zshrc`) stops heron with an error that names the line, and nothing is saved. Move the secret to a file heron doesn't sync, such as `~/.zshrc.local`, and source it.
+- `heron land` merges settings into your existing ones, keeps anything that exists only on this Mac, and backs up first to `~/.local/state/heron/backups/`.
 - Use a **private** repository.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `heron` | Compare this Mac's apps with a profile; Space marks apps to add or remove |
-| `heron sync` (or `heron fly`) | See what differs from GitHub, then push or pull |
-| `heron import [file]` | Create the list from what's installed, or load a file made with `export` |
-| `heron export <file>` | Write the list and captured settings to one JSON file |
-| `heron profile create <name>` | Make a profile from some of your apps |
-| `heron profile use <name>` | Switch this Mac to a profile |
+| `heron scout` | Compare this Mac with each profile and edit the profiles |
+| `heron land <profile> [--all \| --pick] [--dry-run]` | Install, uninstall and restore settings to match a profile |
+| `heron push` | Send the profile files to GitHub |
+| `heron pull` | Get profile changes from GitHub |
+| `heron export <profile> <file>` | Write a profile to one JSON file |
+| `heron import <file> <profile>` | Save a file from `export` as a profile |
+| `heron profile create <name> [--from <profile>]` | Make a profile |
 | `heron profile delete <name>` | Delete a profile (not `default`) |
 
-Every screen uses the same keys: ↑↓ to move, `q` to quit, `Esc` to go back.
+## The profile files
 
-The older commands (`land`, `restore`, `capture`, `uninstall`, `trust`, `doctor`, `sync init`/`review`/`status` and others) still work for scripts but are no longer listed. Run `heron <command> --help` for their flags.
-
-## The app list
-
-`~/.config/heron/heron.txt` is plain text, one app per line:
+Each profile is `~/.config/heron/profiles/<name>.json`, and nothing else in that folder matters: it is a Git repository tracking only `profiles/` and `.gitignore`. A profile's `apps` list uses one line per app:
 
 ```text
-brew    redis                            +service
-cask    ghostty                          +settings
-cask    zed                              +settings
-mas     497799835 Xcode
+brew redis +service
+cask ghostty +settings
+mas 497799835 Xcode
 ```
 
-Kinds are `tap`, `brew`, `cask` and `mas` (App Store), plus `vscode`, `go`, `cargo`, `npm` and `uv`. `+settings` syncs the app's settings and `+service` starts a formula as a background service.
+Kinds are `tap`, `brew`, `cask` and `mas` (App Store), plus `vscode`, `go`, `cargo`, `npm` and `uv`. `+service` starts a formula as a background service. Its `settings` hold each saved settings file with the place it restores to. Edit profiles with `heron scout` rather than by hand.
 
-The Git repository tracks only `profiles/default.json`, one `profiles/<name>.json` per extra profile, and `.gitignore`. They use the same format as `heron export`, without the export timestamp. `~/.config/heron/` is the expanded copy of the profile this Mac uses: heron packs it into that profile's file before each commit and unpacks incoming changes after clone or acceptance, backing up replaced files to `~/.local/state/heron/backups/sync/<time>/`. Edit `heron.txt` by hand, not the JSON files: heron regenerates them.
+Upgrading from heron 0.2: the first command moves the old working copy in `~/.config/heron` (`heron.txt`, `settings/`) into its profile file, once, and keeps a backup in `~/.local/state/heron/backups/folder-<time>/`.
 
 ## Build from source
 

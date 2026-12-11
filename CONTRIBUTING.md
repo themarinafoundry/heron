@@ -6,7 +6,7 @@ heron syncs **apps and their preferences**. It does not sync API keys, tokens, p
 
 ## Adding settings support for an app
 
-A pull request is optional: users can add settings locations themselves in `app-settings.toml` or with `heron settings add` (see [Any other app](README.md#any-other-app)). Policy still blocks secrets and personal data in custom locations. Pull requests are welcome to make an app built in for everyone: add a recipe in `recipes/` describing where the app keeps its settings and which parts are safe to copy to another Mac.
+Pull requests are welcome to make an app's settings built in for everyone: add a recipe in `recipes/` describing where the app keeps its settings and which parts are safe to copy to another Mac.
 
 ### 1. Find where the app keeps its settings
 
@@ -96,16 +96,16 @@ Rules a recipe must follow:
 3. **Symlinks are supported.** Both their original path and resolved target must pass the never-read rules.
 4. **Plists go through `[[defaults]]`**, never `[[file]]`.
 5. **Preferences only.** Nothing that matches `policy/sensitive.toml`: no keys, tokens, accounts, IDs or personal data. `heron recipes check` inspects available directory contents and reports warnings for sections it cannot inspect. A verified recipe must ultimately report 0 blocked.
-6. **`status = "verified"` means you tested a round trip:** capture on one Mac, restore on another (or a fresh user account), and the app opened with your settings. Use `documented` if the paths come from the app's docs but you haven't tested, and `experimental` if they come from neither.
+6. **`status = "verified"` means you tested a round trip:** save it with `heron scout` on one Mac, `heron land` on another (or a fresh user account), and the app opened with your settings. Use `documented` if the paths come from the app's docs but you haven't tested, and `experimental` if they come from neither.
 
 ### 4. Test it
 
 ```sh
 heron recipes check recipes/<app>.toml   # parses, checks rules, shows what would be captured
-heron capture <app> --dry-run           # lists files and keys, touches nothing
+heron scout                              # Enter on the app shows what heron would save
 ```
 
-Paste the output of both into the pull request.
+Paste the output of the check, and what scout showed, into the pull request.
 
 ### 5. Open the pull request
 
