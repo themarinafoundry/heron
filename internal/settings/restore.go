@@ -84,6 +84,7 @@ func (e *Engine) restoreSafe(r recipes.Recipe, p, dir string) bool {
 	}
 	return true
 }
+
 // strips reports whether p is a recipe file saved without its comment lines.
 func (e *Engine) strips(r recipes.Recipe, p, dir string) bool {
 	for _, f := range r.Files {
