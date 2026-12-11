@@ -6,6 +6,8 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-11
+
 ### Changed
 
 - **Breaking:** heron has four commands, each with one job. Run `heron` on its own to see them.
@@ -158,7 +160,8 @@ First release.
 - **Terminal interface** with four tabs (Homebrew, Outside Homebrew, Settings, Sync) and arrow-key navigation.
 - Install with Homebrew (`themarinafoundry/tap`), `make install`, or `go install`.
 
-[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.2.6...HEAD
+[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/themarinafoundry/heron/compare/v0.2.6...v0.3.0
 [0.2.6]: https://github.com/themarinafoundry/heron/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/themarinafoundry/heron/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/themarinafoundry/heron/compare/v0.2.3...v0.2.4
