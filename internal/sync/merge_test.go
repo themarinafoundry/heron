@@ -2,102 +2,10 @@ package sync
 
 import (
 	"bytes"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
-	"strings"
 	"testing"
 )
-
-func TestMergeDefaultProfileAcrossMove(t *testing.T) {
-	bare, a, _ := setup(t)
-	write(t, a, "heron.txt", "cask zed\nbrew old\n")
-	write(t, a, "settings/zed/home/prefs.json", `{"theme":"light"}`)
-	if err := a.AutoSync("initial"); err != nil {
-		t.Fatal(err)
-	}
-	legacyProfileRepo(t, a)
-	gitTest(t, "-C", a.Paths.Config, "push", "-q")
-	if err := a.save(a.head()); err != nil {
-		t.Fatal(err)
-	}
-	base := a.head()
-	b, _ := clone(t, bare)
-
-	// Mac B still runs 0.2.x, so it commits only the root-level JSON file.
-	write(t, b, "heron.txt", "cask zed\ncask remote\n")
-	write(t, b, "settings/zed/home/prefs.json", `{"theme":"dark"}`)
-	bundle, err := b.snapshot()
-	if err != nil {
-		t.Fatal(err)
-	}
-	data, err := encodeBundle(bundle)
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, b, "heron.json", string(data))
-	gitTest(t, "-C", b.Paths.Config, "add", "heron.json")
-	gitTest(t, "-C", b.Paths.Config, "commit", "-q", "-m", "0.2.x remote changes")
-	gitTest(t, "-C", b.Paths.Config, "push", "-q")
-	remote := b.head()
-	if err := b.save(remote); err != nil {
-		t.Fatal(err)
-	}
-
-	// Mac A migrates while committing its own changes, after Mac B has pushed.
-	write(t, a, "heron.txt", "cask zed\nbrew local\n")
-	write(t, a, "settings/zsh/home/.zshrc", "setopt auto_cd\n")
-	if err := a.AutoSync("local changes"); err != nil {
-		t.Fatal(err)
-	}
-	in, err := a.Incoming()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, rev := range []string{base, "HEAD", remote} {
-		if got := a.profileFilesAt(rev); !slices.Equal(got, []string{"profiles/default.json"}) {
-			t.Fatalf("profiles at %s = %q", rev, got)
-		}
-	}
-	if in.Base != base || in.Remote != remote || !in.AppsChanged || !in.SettingsChanged {
-		t.Fatalf("incoming across move: %+v", in)
-	}
-	if strings.Contains(strings.Join(in.Groups.Low, "\n"), "profile default:") {
-		t.Fatalf("legacy path was listed as another profile: %+v", in.Groups)
-	}
-	if err := a.Accept(in); err != nil {
-		t.Fatal(err)
-	}
-	parents := strings.Fields(gitTest(t, "-C", a.Paths.Config, "show", "-s", "--format=%P", "HEAD"))
-	if len(parents) != 2 || parents[1] != remote {
-		t.Fatalf("histories were not joined: %q", parents)
-	}
-	if got := gitTest(t, "--git-dir", bare, "rev-parse", "main"); got != a.head() {
-		t.Fatal("merge was not pushed")
-	}
-	// Mac B upgrades and accepts the moved profile and both Macs' changes.
-	if err := b.Review(true); err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range []*Engine{a, b} {
-		if got := tracked(t, e); got != ".gitignore\nprofiles/default.json" {
-			t.Fatalf("merged repository files:\n%s", got)
-		}
-		if _, err := os.Stat(filepath.Join(e.Paths.Config, "heron.json")); !os.IsNotExist(err) {
-			t.Fatalf("merge retained legacy profile: %v", err)
-		}
-		for file, want := range map[string]string{
-			"heron.txt":                    "cask zed\nbrew local\ncask remote\n",
-			"settings/zed/home/prefs.json": `{"theme":"dark"}`,
-			"settings/zsh/home/.zshrc":     "setopt auto_cd\n",
-		} {
-			if got := string(profileReadFile(t, filepath.Join(e.Paths.Config, file))); got != want {
-				t.Fatalf("merged %s = %q, want %q", file, got, want)
-			}
-		}
-	}
-}
 
 func TestMerge3(t *testing.T) {
 	const settings = "settings/zed/home/.config/zed/settings.json"

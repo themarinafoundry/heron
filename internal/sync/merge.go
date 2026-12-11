@@ -8,11 +8,6 @@ import (
 	"strings"
 )
 
-// filesAt expands the active profile at a revision, including older repository layouts.
-func (e *Engine) filesAt(rev string) (map[string][]byte, error) {
-	return e.profileAt(rev, e.activeFile())
-}
-
 // profileDataAt reads a profile at a revision, following the default profile's old path.
 func (e *Engine) profileDataAt(rev, file string) []byte {
 	data := e.show(rev, file)

@@ -5,14 +5,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/themarinafoundry/heron/recipes"
@@ -64,10 +62,9 @@ func managed(rel string) bool {
 	return false
 }
 
-// folder reads every exported file in the configuration folder, keyed by slash path.
-func (e *Engine) folder() (map[string][]byte, error) {
+// folderAt reads every profile file in an expanded profile folder, keyed by slash path.
+func folderAt(root string) (map[string][]byte, error) {
 	out := map[string][]byte{}
-	root := e.Paths.Config
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			if os.IsNotExist(err) && p == root {
@@ -78,7 +75,7 @@ func (e *Engine) folder() (map[string][]byte, error) {
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel == ".git" {
+			if rel == ".git" || rel == "profiles" {
 				return filepath.SkipDir
 			}
 			return nil
@@ -295,13 +292,13 @@ func (e *Engine) screen(files map[string][]byte) error {
 	return nil
 }
 
-// snapshot packs the configuration folder into a bundle after the policy check.
-func (e *Engine) snapshot() (Bundle, error) {
+// bundleAt packs an expanded profile folder into a bundle after the policy check.
+func (e *Engine) bundleAt(root string) (Bundle, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return Bundle{}, err
 	}
-	files, err := e.folder()
+	files, err := folderAt(root)
 	if err != nil {
 		return Bundle{}, err
 	}
@@ -310,7 +307,7 @@ func (e *Engine) snapshot() (Bundle, error) {
 	}
 	b, skipped, err := toBundle(files, home)
 	for _, s := range skipped {
-		fmt.Fprintf(e.Out, "warning: %s: not a settings file heron knows, not synced\n", s)
+		fmt.Fprintf(e.Out, "warning: %s: not a settings file heron knows, not saved\n", s)
 	}
 	return b, err
 }
@@ -357,54 +354,6 @@ func (e *Engine) expand(data []byte) (map[string][]byte, error) {
 	return files, e.screen(files)
 }
 
-// pack writes the active profile from the folder. It is the same file heron export writes,
-// without the export time, so an unchanged folder gives an unchanged file.
-func (e *Engine) pack() error {
-	b, err := e.snapshot()
-	if err != nil {
-		return err
-	}
-	data, err := encodeBundle(b)
-	if err != nil {
-		return err
-	}
-	p := filepath.Join(e.Paths.Config, e.activeFile())
-	if old, err := os.ReadFile(p); err == nil && bytes.Equal(old, data) {
-		return nil
-	}
-	return writeAtomic(p, data, 0644)
-}
-
-// Export writes the configuration folder to one JSON file ("-" for standard output).
-func (e *Engine) Export(dest string) error {
-	files, err := e.folder()
-	if err != nil {
-		return err
-	}
-	if len(files) == 0 {
-		return fmt.Errorf("nothing to export in %s; run heron import and heron capture first", e.Paths.Config)
-	}
-	b, err := e.snapshot()
-	if err != nil {
-		return err
-	}
-	b.Exported = time.Now().UTC().Format(time.RFC3339)
-	data, err := encodeBundle(b)
-	if err != nil {
-		return err
-	}
-	if dest == "-" {
-		_, err = e.Out.Write(data)
-		return err
-	}
-	if err = writeAtomic(dest, data, 0600); err != nil {
-		return err
-	}
-	fmt.Fprintf(e.Out, "Exported %d apps and settings for %d apps to %s\n", countApps(b.Apps), len(b.Settings), dest)
-	fmt.Fprintln(e.Out, "On the other Mac: heron import", dest)
-	return nil
-}
-
 func countApps(l []string) int {
 	n := 0
 	for _, s := range l {
@@ -433,156 +382,6 @@ func changes(have, want map[string][]byte) (added, changed, removed []string) {
 	sort.Strings(changed)
 	sort.Strings(removed)
 	return
-}
-
-// mirror makes the folder match want, backing up what it replaces or removes under
-// backups/<kind>/<time>/ in the state folder.
-func (e *Engine) mirror(want map[string][]byte, kind string) error {
-	have, err := e.folder()
-	if err != nil {
-		return err
-	}
-	added, changed, removed := changes(have, want)
-	backup := filepath.Join(e.Paths.State, "backups", kind, time.Now().UTC().Format("20060102T150405.000Z"))
-	for _, rel := range append(append([]string{}, changed...), removed...) {
-		if err = writeAtomic(filepath.Join(backup, filepath.FromSlash(rel)), have[rel], 0600); err != nil {
-			return fmt.Errorf("backup: %w", err)
-		}
-	}
-	for _, rel := range append(append([]string{}, added...), changed...) {
-		if err = writeAtomic(filepath.Join(e.Paths.Config, filepath.FromSlash(rel)), want[rel], 0644); err != nil {
-			return err
-		}
-	}
-	for _, rel := range removed {
-		p := filepath.Join(e.Paths.Config, filepath.FromSlash(rel))
-		if err = os.Remove(p); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		pruneEmpty(filepath.Dir(p), e.Paths.Config)
-	}
-	if len(changed)+len(removed) > 0 {
-		fmt.Fprintln(e.Out, "Previous files backed up to", backup)
-	}
-	return nil
-}
-
-// unpack expands the repository's active profile into the folder.
-func (e *Engine) unpack(kind string) error {
-	file := e.activeFile()
-	data, err := e.readProfileData(file)
-	if os.IsNotExist(err) && file == defaultProfileFile {
-		return nil // a folder-layout repository; its files are already in place
-	}
-	if err != nil {
-		return err
-	}
-	want, err := e.expand(data)
-	if err != nil {
-		return fmt.Errorf("%s: %w", file, err)
-	}
-	return e.mirror(want, kind)
-}
-
-// Import replaces the configuration folder's contents with a heron file, after showing
-// what changes and asking. Files it replaces or removes are backed up first. With Git
-// sync set up, the result is committed and pushed like any other change.
-func (e *Engine) Import(src string, yes bool) error {
-	var r io.Reader = e.In
-	if src != "-" {
-		f, err := os.Open(src)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		r = f
-	} else if !yes {
-		return fmt.Errorf("reading from standard input needs --yes")
-	}
-	data, err := io.ReadAll(io.LimitReader(r, maxBundle+1))
-	if err != nil {
-		return err
-	}
-	b, err := decodeBundle(data)
-	if err != nil {
-		return fmt.Errorf("%s is not a heron file: %w", src, err)
-	}
-	want, err := e.expand(data)
-	if err != nil {
-		return err
-	}
-	have, err := e.folder()
-	if err != nil {
-		return err
-	}
-	added, changed, removed := changes(have, want)
-	if len(added)+len(changed)+len(removed) == 0 {
-		fmt.Fprintln(e.Out, "Already up to date.")
-		return nil
-	}
-	e.preview(src, b, have, added, changed, removed)
-	if !yes && !e.confirm(fmt.Sprintf("Apply to %s (profile %s)? y/N ", e.Paths.Config, e.Profile())) {
-		fmt.Fprintln(e.Out, "Nothing changed.")
-		return nil
-	}
-	if err = e.mirror(want, "import"); err != nil {
-		return err
-	}
-	if err = e.AutoSync("import " + filepath.Base(src)); err != nil {
-		return err
-	}
-	fmt.Fprintln(e.Out, "Imported. Next: heron land, then heron restore")
-	return nil
-}
-
-func (e *Engine) preview(src string, b Bundle, have map[string][]byte, added, changed, removed []string) {
-	fmt.Fprintf(e.Out, "Import %s", src)
-	if b.Exported != "" {
-		fmt.Fprintf(e.Out, " (exported %s)", b.Exported)
-	}
-	fmt.Fprintln(e.Out)
-	// The app list decides what land installs, so show it line by line.
-	oldApps, newApps := map[string]bool{}, map[string]bool{}
-	for _, l := range lines(have["heron.txt"]) {
-		oldApps[strings.TrimSpace(l)] = true
-	}
-	for _, l := range b.Apps {
-		newApps[strings.TrimSpace(l)] = true
-	}
-	var appLines []string
-	for _, l := range b.Apps {
-		if s := strings.TrimSpace(l); s != "" && !strings.HasPrefix(s, "#") && !oldApps[s] {
-			appLines = append(appLines, "+ "+s)
-		}
-	}
-	for _, l := range lines(have["heron.txt"]) {
-		if s := strings.TrimSpace(l); s != "" && !strings.HasPrefix(s, "#") && !newApps[s] {
-			appLines = append(appLines, "- "+s)
-		}
-	}
-	if len(appLines) > 0 {
-		fmt.Fprintln(e.Out, "Apps")
-		for _, l := range appLines {
-			fmt.Fprintln(e.Out, "  "+l)
-		}
-	}
-	var other []string
-	for _, group := range []struct {
-		mark  string
-		paths []string
-	}{{"+", added}, {"~", changed}, {"-", removed}} {
-		for _, rel := range group.paths {
-			if rel != "heron.txt" {
-				other = append(other, group.mark+" "+rel)
-			}
-		}
-	}
-	if len(other) > 0 {
-		fmt.Fprintln(e.Out, "Files")
-		for _, l := range other {
-			fmt.Fprintln(e.Out, "  "+l)
-		}
-	}
 }
 
 func pruneEmpty(dir, root string) {
@@ -618,7 +417,10 @@ func writeAtomic(p string, data []byte, mode os.FileMode) error {
 
 func (e *Engine) confirm(prompt string) bool {
 	fmt.Fprint(e.Out, prompt)
-	answer, _ := bufio.NewReader(e.In).ReadString('\n')
+	if e.reader == nil {
+		e.reader = bufio.NewReader(e.In)
+	}
+	answer, _ := e.reader.ReadString('\n')
 	a := strings.ToLower(strings.TrimSpace(answer))
 	return a == "y" || a == "yes"
 }

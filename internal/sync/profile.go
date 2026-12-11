@@ -13,8 +13,7 @@ import (
 )
 
 // DefaultProfile is the initial profile. All profiles are stored in profiles/<name>.json,
-// each a complete heron file with its own app list and settings.
-// Each Mac uses one profile at a time; the configuration folder is its expanded copy.
+// each a complete heron file with its own app list and settings, and nowhere else.
 const DefaultProfile = "default"
 
 const defaultProfileFile = "profiles/default.json"
@@ -47,8 +46,9 @@ func validProfile(name string) error {
 	return nil
 }
 
-// Profile is the profile this Mac uses. It is local to the Mac and never synced.
-func (e *Engine) Profile() string {
+// Landed is the profile last landed on this Mac with heron land. It is local to the Mac,
+// never synced, and only marks that profile in lists.
+func (e *Engine) Landed() string {
 	b, _ := os.ReadFile(filepath.Join(e.Paths.State, "profile"))
 	if name := strings.TrimSpace(string(b)); name != "" && validProfile(name) == nil {
 		return name
@@ -56,30 +56,25 @@ func (e *Engine) Profile() string {
 	return DefaultProfile
 }
 
-func (e *Engine) setProfile(name string) error {
+// SetLanded records the profile heron land applied on this Mac.
+func (e *Engine) SetLanded(name string) error {
 	if err := os.MkdirAll(e.Paths.State, 0700); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(e.Paths.State, "profile"), []byte(name+"\n"), 0600)
 }
 
-// activeFile is the repository file this Mac packs into and unpacks from.
-func (e *Engine) activeFile() string { return profilePath(e.Profile()) }
-
 // ProfileInfo describes one profile for listing.
 type ProfileInfo struct {
 	Name   string
 	File   string
 	Apps   int
-	Active bool
+	Landed bool // last landed on this Mac
 }
 
-// Profiles lists the profiles in the configuration folder, saving the active one first.
+// Profiles lists the profiles in the configuration folder.
 func (e *Engine) Profiles() ([]ProfileInfo, error) {
-	if err := e.pack(); err != nil {
-		return nil, err
-	}
-	active := e.Profile()
+	landed := e.Landed()
 	var out []ProfileInfo
 	add := func(rel string) {
 		data, err := e.readProfileData(rel)
@@ -91,7 +86,7 @@ func (e *Engine) Profiles() ([]ProfileInfo, error) {
 			return
 		}
 		name := profileName(rel)
-		out = append(out, ProfileInfo{Name: name, File: rel, Apps: countApps(b.Apps), Active: name == active})
+		out = append(out, ProfileInfo{Name: name, File: rel, Apps: countApps(b.Apps), Landed: name == landed})
 	}
 	add(defaultProfileFile)
 	matches, _ := filepath.Glob(filepath.Join(e.Paths.Config, "profiles", "*.json"))
@@ -105,9 +100,12 @@ func (e *Engine) Profiles() ([]ProfileInfo, error) {
 }
 
 func (e *Engine) readProfile(name string) (Bundle, error) {
+	if err := validProfile(name); err != nil {
+		return Bundle{}, err
+	}
 	data, err := e.readProfileData(profilePath(name))
 	if os.IsNotExist(err) {
-		return Bundle{}, fmt.Errorf("no profile %q; heron profile lists them", name)
+		return Bundle{}, e.noProfile(name)
 	}
 	if err != nil {
 		return Bundle{}, err
@@ -139,6 +137,74 @@ func (e *Engine) writeProfile(name string, b Bundle) error {
 	return writeAtomic(filepath.Join(e.Paths.Config, profilePath(name)), data, 0644)
 }
 
+// noProfile says that a profile doesn't exist and lists the ones that do.
+func (e *Engine) noProfile(name string) error {
+	profiles, _ := e.Profiles()
+	if len(profiles) == 0 {
+		return fmt.Errorf("no profile %q, and there are no profiles yet. Make one with heron scout or heron profile create", name)
+	}
+	var names []string
+	for _, p := range profiles {
+		names = append(names, p.Name)
+	}
+	return fmt.Errorf("no profile %q. Profiles: %s", name, strings.Join(names, ", "))
+}
+
+// HasProfile reports an error naming the profiles there are when name isn't one of them.
+func (e *Engine) HasProfile(name string) error {
+	_, err := e.readProfile(name)
+	return err
+}
+
+// Checkout expands a profile into a new temporary folder laid out as heron.txt,
+// machines/, settings/ and app-settings.toml, for the app list and settings code to read and
+// edit. A missing profile is empty when allowMissing is set. The caller removes the folder.
+func (e *Engine) Checkout(name string, allowMissing bool) (string, error) {
+	b, err := e.readProfile(name)
+	if err != nil {
+		if !allowMissing || validProfile(name) != nil || !e.missing(name) {
+			return "", err
+		}
+		b = Bundle{Heron: FileVersion, Apps: []string{}}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	files, err := b.files(home)
+	if err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp("", "heron-"+name+"-")
+	if err != nil {
+		return "", err
+	}
+	for rel, data := range files {
+		if err = writeAtomic(filepath.Join(dir, filepath.FromSlash(rel)), data, 0600); err != nil {
+			os.RemoveAll(dir)
+			return "", err
+		}
+	}
+	return dir, nil
+}
+
+func (e *Engine) missing(name string) bool {
+	_, err := e.readProfileData(profilePath(name))
+	return os.IsNotExist(err)
+}
+
+// Checkin saves a folder made by Checkout, after edits, as the profile, policy-checked.
+func (e *Engine) Checkin(name, dir string) error {
+	if err := validProfile(name); err != nil {
+		return err
+	}
+	b, err := e.bundleAt(dir)
+	if err != nil {
+		return err
+	}
+	return e.writeProfile(name, b)
+}
+
 // ProfileApp is an app a new profile can include: a line of the app list, or settings
 // for something no line installs (such as Zsh).
 type ProfileApp struct {
@@ -167,11 +233,6 @@ func settingsID(line string) string {
 
 // ProfileChoices lists what a new profile made from source can include.
 func (e *Engine) ProfileChoices(source string) ([]ProfileApp, error) {
-	if source == e.Profile() {
-		if err := e.pack(); err != nil {
-			return nil, err
-		}
-	}
 	b, err := e.readProfile(source)
 	if err != nil {
 		return nil, err
@@ -205,6 +266,7 @@ func (e *Engine) ProfileChoices(source string) ([]ProfileApp, error) {
 }
 
 // CreateProfile writes a new profile with the chosen apps of source and their settings.
+// With no source the profile starts empty.
 func (e *Engine) CreateProfile(name, source string, picked []ProfileApp) error {
 	if err := validProfile(name); err != nil {
 		return err
@@ -215,9 +277,12 @@ func (e *Engine) CreateProfile(name, source string, picked []ProfileApp) error {
 	if _, err := os.Stat(filepath.Join(e.Paths.Config, profilePath(name))); err == nil {
 		return fmt.Errorf("profile %s already exists", name)
 	}
-	src, err := e.readProfile(source)
-	if err != nil {
-		return err
+	src := Bundle{Heron: FileVersion, Apps: []string{}}
+	if source != "" {
+		var err error
+		if src, err = e.readProfile(source); err != nil {
+			return err
+		}
 	}
 	keep := map[string]bool{}
 	b := Bundle{Heron: FileVersion, Apps: []string{}, Machines: src.Machines, CustomApps: src.CustomApps}
@@ -245,47 +310,15 @@ func (e *Engine) CreateProfile(name, source string, picked []ProfileApp) error {
 			b.Exclude[id] = l
 		}
 	}
-	if err = e.writeProfile(name, b); err != nil {
+	if err := e.writeProfile(name, b); err != nil {
 		return err
 	}
 	fmt.Fprintf(e.Out, "Created profile %s with %d apps and settings for %d (%s)\n", name, countApps(b.Apps), len(b.Settings), profilePath(name))
-	return e.AutoSync("create profile " + name)
-}
-
-// UseProfile switches this Mac to another profile: it saves the current one, then
-// rebuilds the configuration folder from the new one, backing up what it replaces.
-func (e *Engine) UseProfile(name string) error {
-	if err := validProfile(name); err != nil {
-		return err
-	}
-	current := e.Profile()
-	if name == current {
-		fmt.Fprintf(e.Out, "Already using profile %s\n", name)
-		return nil
-	}
-	if _, err := e.readProfile(name); err != nil {
-		return err
-	}
-	if err := e.AutoSync("profile " + current); err != nil {
-		return err
-	}
-	if err := e.pack(); err != nil {
-		return err
-	}
-	if err := e.setProfile(name); err != nil {
-		return err
-	}
-	if err := e.unpack("profile"); err != nil {
-		_ = e.setProfile(current)
-		return err
-	}
-	fmt.Fprintf(e.Out, "This Mac now uses profile %s.\n", name)
-	return nil
+	return e.SaveLocal("create profile " + name)
 }
 
 // ProfileLists returns a profile's app list and the machine list it keeps for machine,
-// as heron.txt lines. The profile this Mac uses is current in the folder, so callers read
-// that one from there instead.
+// as heron.txt lines.
 func (e *Engine) ProfileLists(name, machine string) (apps, local []string, err error) {
 	if err := validProfile(name); err != nil {
 		return nil, nil, err
@@ -297,33 +330,27 @@ func (e *Engine) ProfileLists(name, machine string) (apps, local []string, err e
 	return b.Apps, b.Machines[machine], nil
 }
 
-// DeleteProfile removes a profile file. The default and active profiles can't be deleted.
+// DeleteProfile removes a profile file. The default profile can't be deleted.
 func (e *Engine) DeleteProfile(name string) error {
-	switch {
-	case name == DefaultProfile:
+	if name == DefaultProfile {
 		return fmt.Errorf("the default profile can't be deleted")
-	case name == e.Profile():
-		return fmt.Errorf("this Mac uses profile %s; switch first with heron profile use", name)
 	}
 	if err := validProfile(name); err != nil {
 		return err
 	}
 	if err := os.Remove(filepath.Join(e.Paths.Config, profilePath(name))); err != nil {
 		if os.IsNotExist(err) {
-			return fmt.Errorf("no profile %q", name)
+			return e.noProfile(name)
 		}
 		return err
 	}
 	pruneEmpty(filepath.Join(e.Paths.Config, "profiles"), e.Paths.Config)
 	fmt.Fprintf(e.Out, "Deleted profile %s\n", name)
-	return e.AutoSync("delete profile " + name)
+	return e.SaveLocal("delete profile " + name)
 }
 
-// ExportProfile writes another profile's file as an export ("-" for standard output).
+// ExportProfile writes a profile's file as an export ("-" for standard output).
 func (e *Engine) ExportProfile(name, dest string) error {
-	if name == "" || name == e.Profile() {
-		return e.Export(dest)
-	}
 	b, err := e.readProfile(name)
 	if err != nil {
 		return err
@@ -344,11 +371,8 @@ func (e *Engine) ExportProfile(name, dest string) error {
 	return nil
 }
 
-// ImportProfile saves a heron file as a profile other than the one this Mac uses.
+// ImportProfile saves a heron file as a profile. It installs nothing; heron land does.
 func (e *Engine) ImportProfile(src, name string, yes bool) error {
-	if name == "" || name == e.Profile() {
-		return e.Import(src, yes)
-	}
 	if err := validProfile(name); err != nil {
 		return err
 	}
@@ -378,6 +402,6 @@ func (e *Engine) ImportProfile(src, name string, yes bool) error {
 	if err = e.writeProfile(name, b); err != nil {
 		return err
 	}
-	fmt.Fprintf(e.Out, "Saved %s as profile %s (%d apps). Use it on this Mac with: heron profile use %s\n", src, name, countApps(b.Apps), name)
-	return e.AutoSync("import profile " + name)
+	fmt.Fprintf(e.Out, "Saved %s as profile %s (%d apps). Install it on this Mac with: heron land %s\n", src, name, countApps(b.Apps), name)
+	return e.SaveLocal("import profile " + name)
 }
