@@ -195,3 +195,57 @@ func TestCustomCaptureRestoreRoundTrip(t *testing.T) {
 		t.Fatalf("%s %v", data, err)
 	}
 }
+
+// Restoring preferences that already match changes nothing, so land doesn't offer it again.
+func TestRestoreDefaultsUnchangedIsNoAction(t *testing.T) {
+	home, config := t.TempDir(), t.TempDir()
+	pol, _ := policy.New(home)
+	e := Engine{Home: home, Config: config, Policy: pol, Runner: &restoreRunner{}}
+	r := recipes.Recipe{Cask: "test", Defaults: []recipes.Defaults{{Domain: "test.domain", Include: []string{"*"}}}}
+	p, _ := plist.Marshal(map[string]any{"theme": "old"}, plist.XMLFormat)
+	writeTest(t, filepath.Join(config, "settings/test/defaults/test.domain.plist"), string(p))
+	plan, err := e.PlanRestore(r)
+	if err != nil || len(plan.Actions) != 0 {
+		t.Fatal(plan.Actions, err)
+	}
+}
+
+// ~/.p10k.zsh is saved without its comment lines, whose example values look like secrets,
+// and restoring it over a copy that differs only in comments changes nothing.
+func TestStripCommentsCaptureRestore(t *testing.T) {
+	home, config := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	pol, _ := policy.New(home)
+	e := Engine{Home: home, Config: config, Policy: pol, Runner: &restoreRunner{}}
+	r := recipes.Recipe{Cask: "zsh", Name: "Zsh", System: true, Files: []recipes.File{{Path: "~/.p10k.zsh", Optional: true, StripComments: true}}}
+	body := "# Example: service-account@project.iam.gserviceaccount.com\n#   - P9K_KUBECONTEXT_CLOUD_ACCOUNT=123456789012\n  typeset -g POWERLEVEL9K_MODE=ascii\n"
+	writeTest(t, filepath.Join(home, ".p10k.zsh"), body)
+	if s, err := e.FileSecrets(r); err != nil || len(s) != 0 {
+		t.Fatal(s, err)
+	}
+	snap, warnings, err := e.Snapshot(r)
+	if err != nil || len(warnings) != 0 {
+		t.Fatal(warnings, err)
+	}
+	dir := filepath.Join(config, "settings", "zsh")
+	if err = WriteSnapshot(dir, snap); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := os.ReadFile(filepath.Join(dir, "home", ".p10k.zsh"))
+	if string(saved) != "  typeset -g POWERLEVEL9K_MODE=ascii\n" {
+		t.Fatalf("saved %q", saved)
+	}
+	if plan, err := e.PlanRestore(r); err != nil || len(plan.Actions) != 0 {
+		t.Fatal("restore over the commented original", plan.Actions, err)
+	}
+	// Another Mac with a different prompt gets the saved one.
+	writeTest(t, filepath.Join(home, ".p10k.zsh"), "typeset -g POWERLEVEL9K_MODE=nerdfont-v3\n")
+	if plan, err := e.PlanRestore(r); err != nil || len(plan.Actions) != 1 {
+		t.Fatal(plan.Actions, err)
+	}
+	// A real secret on a line heron keeps still stops it.
+	writeTest(t, filepath.Join(home, ".p10k.zsh"), "export OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz012345\n")
+	if s, _ := e.FileSecrets(r); len(s) == 0 {
+		t.Fatal("secret not found")
+	}
+}

@@ -5,7 +5,7 @@ quit_first  = false
 status      = "verified"
 verified_on = "zsh 5.9, macOS 27.2.1, 2026-12-09"
 docs        = ["https://zsh.sourceforge.io/Intro/intro_3.html"]
-note        = "Copied as a whole file. If any line holds a token or password the file is skipped, so keep secrets in a file heron doesn't sync (for example ~/.zshrc.local) and source it."
+note        = "Copies ~/.zshrc and Powerlevel10k's ~/.p10k.zsh as whole files. If any line holds a token or password the file is skipped, so keep secrets in a file heron doesn't sync (for example ~/.zshrc.local) and source it."
 
 [[file]]
 path     = "~/.zshrc"
@@ -14,6 +14,13 @@ optional = true
 [[file]]
 path     = "~/.config/zsh/.zshrc"
 optional = true
+
+# Powerlevel10k's prompt settings. Its comments are documentation with example accounts and
+# addresses, so the file is saved without them; the prompt is the same.
+[[file]]
+path           = "~/.p10k.zsh"
+optional       = true
+strip_comments = true
 
 [never]
 items = [

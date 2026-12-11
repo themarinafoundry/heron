@@ -84,6 +84,16 @@ func (e *Engine) restoreSafe(r recipes.Recipe, p, dir string) bool {
 	}
 	return true
 }
+// strips reports whether p is a recipe file saved without its comment lines.
+func (e *Engine) strips(r recipes.Recipe, p, dir string) bool {
+	for _, f := range r.Files {
+		if q, err := e.resolve(f.Path, dir); err == nil && q == p && f.StripComments {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Engine) allowedFile(r recipes.Recipe, p, dir string) (bool, *recipes.JSON) {
 	for i := range r.JSON {
 		j := &r.JSON[i]
@@ -441,6 +451,9 @@ func (e *Engine) PlanRestore(r recipes.Recipe) (RestorePlan, error) {
 					return nil
 				}
 			}
+			if e.strips(r, target, dir) && string(StripComments(before)) == string(after) {
+				return nil // the same file apart from comments heron leaves out
+			}
 			if keys > 0 && string(before) != string(after) {
 				plan.Actions = append(plan.Actions, RestoreAction{Description: source, BackupPath: rel, Before: before, After: after, Target: target, Keys: keys})
 			}
@@ -477,6 +490,9 @@ func (e *Engine) PlanRestore(r recipes.Recipe) (RestorePlan, error) {
 				}
 				if blocked, _ := e.Policy.Check(k, v); blocked {
 					continue
+				}
+				if old, ok := local[k]; ok && reflect.DeepEqual(old, v) {
+					continue // already this value
 				}
 				local[k] = v
 				keys++

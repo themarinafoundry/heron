@@ -133,13 +133,30 @@ func toInstall(items []status.Item) []landStep {
 	return out
 }
 
+// toolFor is what Homebrew installs for entries of a kind: npm packages need Node, and so on.
+var toolFor = map[string]manifest.Entry{
+	"npm":    {Kind: "brew", Name: "node"},
+	"go":     {Kind: "brew", Name: "go"},
+	"cargo":  {Kind: "brew", Name: "rust"},
+	"uv":     {Kind: "brew", Name: "uv"},
+	"mas":    {Kind: "brew", Name: "mas"},
+	"vscode": {Kind: "cask", Name: "visual-studio-code"},
+}
+
 // toUninstall lists what Homebrew installed on request (a Brewfile dump) that the profile
-// doesn't list. heron itself is never on it.
+// doesn't list. heron itself, and tools the profile's entries need, are never on it.
 func toUninstall(dump []byte, es []manifest.Entry) ([]landStep, error) {
 	lines, _, err := parseBrewfile(dump, io.Discard)
 	if err != nil {
 		return nil, err
 	}
+	keep := append([]manifest.Entry(nil), es...)
+	for _, x := range es {
+		if t, ok := toolFor[x.Kind]; ok {
+			keep = append(keep, t)
+		}
+	}
+	es = keep
 	var out []landStep
 	for _, l := range lines {
 		x, err := manifest.ParseLine(l)

@@ -255,6 +255,9 @@ func (e *Engine) InspectWithWarnings(r recipes.Recipe) ([]Item, []string, error)
 				warn(e.source(file), er)
 				return
 			}
+			if f.StripComments {
+				b = StripComments(b)
+			}
 			source := e.source(file)
 			if v, er := ParseJSONC(b); er == nil {
 				kind = "json"
@@ -473,4 +476,15 @@ func (e *Engine) InspectWithWarnings(r recipes.Recipe) ([]Item, []string, error)
 		}
 	}
 	return items, warnings, nil
+}
+
+// StripComments drops the lines of a shell file that are only a # comment.
+func StripComments(b []byte) []byte {
+	var out []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(l), "#") {
+			out = append(out, l)
+		}
+	}
+	return []byte(strings.Join(out, "\n"))
 }

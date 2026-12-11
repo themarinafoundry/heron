@@ -114,7 +114,7 @@ In `heron scout`: ↑↓ move, Tab switches between profiles and apps, Space mar
 | Visual Studio Code | settings, keybindings, snippets, profiles and extensions |
 | Yaak | app settings |
 | Zed | settings, keymap, tasks, themes and snippets |
-| Zsh | `.zshrc` |
+| Zsh | `.zshrc` and Powerlevel10k's `.p10k.zsh` |
 
 Other apps are installed and uninstalled, without settings. To add settings for an app, open a pull request with a recipe; see [CONTRIBUTING.md](CONTRIBUTING.md).
 

@@ -17,6 +17,9 @@ type File struct {
 	Optional bool     `toml:"optional"`
 	Include  []string `toml:"include"`
 	Exclude  []string `toml:"exclude"`
+	// StripComments saves a shell file without its # comment lines, for generated files
+	// such as ~/.p10k.zsh whose comments are documentation full of example values.
+	StripComments bool `toml:"strip_comments"`
 }
 type Guard struct {
 	Key    string `toml:"key"`

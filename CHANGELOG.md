@@ -6,6 +6,17 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-11
+
+### Added
+
+- Zsh's settings include Powerlevel10k's `~/.p10k.zsh`, so the prompt looks the same on every Mac. heron saves it without its comment lines: they are p10k's documentation, and their example accounts and addresses would otherwise stop the save as secrets. The prompt is the same, and every line heron keeps is still checked for secrets.
+
+### Fixed
+
+- `heron land` no longer offers to restore an app's preferences, such as Rex's, when they already match. Before, it counted every saved preference as a change, so it offered to restore them on every run.
+- `heron land` no longer offers to uninstall a tool that the profile's own entries need: Node for `npm` packages, Go for `go`, Rust for `cargo`, uv for `uv`, mas for App Store apps and Visual Studio Code for its extensions.
+
 ## [0.3.0] - 2026-12-11
 
 ### Changed
@@ -160,7 +171,8 @@ First release.
 - **Terminal interface** with four tabs (Homebrew, Outside Homebrew, Settings, Sync) and arrow-key navigation.
 - Install with Homebrew (`themarinafoundry/tap`), `make install`, or `go install`.
 
-[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/themarinafoundry/heron/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/themarinafoundry/heron/compare/v0.2.6...v0.3.0
 [0.2.6]: https://github.com/themarinafoundry/heron/compare/v0.2.5...v0.2.6
 [0.2.5]: https://github.com/themarinafoundry/heron/compare/v0.2.4...v0.2.5

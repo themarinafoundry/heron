@@ -34,7 +34,8 @@ func TestToInstall(t *testing.T) {
 
 func TestToUninstall(t *testing.T) {
 	dump := []byte("tap \"themarinafoundry/tap\"\nbrew \"jq\"\nbrew \"themarinafoundry/tap/heron\"\ncask \"zed\"\ncask \"orca\"\nbrew \"redis\", restart_service: :changed\n")
-	es := []manifest.Entry{{Kind: "brew", Name: "jq"}, {Kind: "cask", Name: "stablyai/orca/orca"}}
+	es := []manifest.Entry{{Kind: "brew", Name: "jq"}, {Kind: "cask", Name: "stablyai/orca/orca"}, {Kind: "npm", Name: "@openai/codex"}}
+	dump = append(dump, "brew \"node\"\n"...) // installed for the npm package: kept
 	steps, err := toUninstall(dump, es)
 	if err != nil {
 		t.Fatal(err)
