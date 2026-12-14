@@ -6,6 +6,8 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-14
+
 ### Added
 
 - heron offers to install Homebrew the first time it runs on a Mac without it, before any command. If you say no, or heron isn't running in a terminal, it stops and points to https://brew.sh. Help and `heron doctor` still run without Homebrew.
@@ -180,7 +182,8 @@ First release.
 - **Terminal interface** with four tabs (Homebrew, Outside Homebrew, Settings, Sync) and arrow-key navigation.
 - Install with Homebrew (`themarinafoundry/tap`), `make install`, or `go install`.
 
-[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/themarinafoundry/heron/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/themarinafoundry/heron/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/themarinafoundry/heron/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/themarinafoundry/heron/compare/v0.2.6...v0.3.0
 [0.2.6]: https://github.com/themarinafoundry/heron/compare/v0.2.5...v0.2.6
