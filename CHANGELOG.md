@@ -6,6 +6,15 @@ Each section below becomes the notes of its [GitHub release](https://github.com/
 
 ## [Unreleased]
 
+### Added
+
+- heron offers to install Homebrew the first time it runs on a Mac without it, before any command. If you say no, or heron isn't running in a terminal, it stops and points to https://brew.sh. Help and `heron doctor` still run without Homebrew.
+
+### Changed
+
+- **Breaking:** `heron import` takes the profile name first, like `heron export`: `heron import <profile> <file>`. The old order stops with an error that shows the command the new way.
+- `heron export` and `heron import` take a folder as well as a file: `heron export default ~/Desktop` writes `~/Desktop/default.json`, and `heron import default ~/Desktop` reads it.
+
 ## [0.3.1] - 2026-12-11
 
 ### Added

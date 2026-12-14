@@ -74,8 +74,9 @@ func root() (*cobra.Command, error) {
 			"  heron scout             compare this Mac with each profile and edit the profiles\n" +
 			"  heron land <profile>    make this Mac match a profile: install, uninstall, restore settings\n" +
 			"  heron push / pull       share the profiles through a private GitHub repository",
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },
+		Args:              cobra.NoArgs,
+		RunE:              func(cmd *cobra.Command, args []string) error { return cmd.Help() },
+		PersistentPreRunE: needBrew,
 	}
 	root.AddCommand(&cobra.Command{Use: "scout", Short: "Compare this Mac with each profile and edit the profiles",
 		Long: "Show each profile next to this Mac's apps: green is in the profile, yellow is only on this Mac,\n" +
@@ -146,9 +147,14 @@ func root() (*cobra.Command, error) {
 	}
 	var importYes bool
 	root.AddCommand(func() *cobra.Command {
-		c := &cobra.Command{Use: "import <file> <profile>", Short: "Save a heron file from heron export as a profile",
-			Long:    "Save a file made with heron export as a profile. Nothing is installed; heron land <profile> does that.",
-			Example: "  heron import ~/Desktop/heron.json vm\n  heron land vm", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+		c := &cobra.Command{Use: "import <profile> <file>", Short: "Save a file from heron export as a profile",
+			Long: "Save a file made with heron export as profile <profile>. <file> may be a folder holding <profile>.json.\n" +
+				"Nothing is installed; heron land <profile> does that.",
+			Example: "  heron import vm ~/Desktop/vm.json\n  heron import vm ~/Desktop        # reads ~/Desktop/vm.json\n  heron land vm",
+			Args:    cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+				if err := oldImportOrder(args); err != nil {
+					return err
+				}
 				e, err := syncengine.New(p, runner, cmd.OutOrStdout(), cmd.InOrStdin())
 				if err != nil {
 					return err
@@ -159,8 +165,10 @@ func root() (*cobra.Command, error) {
 		return c
 	}())
 	root.AddCommand(&cobra.Command{Use: "export <profile> <file>", Short: "Write a profile to one JSON file to copy to another Mac",
-		Long:    "Write a profile's app list and saved settings to one JSON file you can copy to another Mac (AirDrop,\nUSB, email) and load there with heron import <file> <profile>. Use - for standard output.",
-		Example: "  heron export default ~/Desktop/heron.json", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
+		Long: "Write a profile's app list and saved settings to one JSON file you can copy to another Mac (AirDrop,\n" +
+			"USB, email) and load there with heron import <profile> <file>. <file> may be a folder, which gets\n" +
+			"<profile>.json. Use - for standard output.",
+		Example: "  heron export default ~/Desktop/default.json\n  heron export default ~/Desktop        # writes ~/Desktop/default.json", Args: cobra.ExactArgs(2), RunE: func(cmd *cobra.Command, args []string) error {
 			e, err := syncengine.New(p, runner, cmd.OutOrStdout(), cmd.InOrStdin())
 			if err != nil {
 				return err
@@ -172,4 +180,15 @@ func root() (*cobra.Command, error) {
 	recipeCommands(root, p)
 	profileCommands(root, p)
 	return root, nil
+}
+
+// oldImportOrder catches heron import <file> <profile>, the order before 0.3.2: the first
+// argument is a file on disk and the second isn't.
+func oldImportOrder(args []string) error {
+	first, err1 := os.Stat(args[0])
+	_, err2 := os.Stat(args[1])
+	if err1 == nil && !first.IsDir() && os.IsNotExist(err2) {
+		return fmt.Errorf("the profile name comes first: heron import %s %s", args[1], args[0])
+	}
+	return nil
 }

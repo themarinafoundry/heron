@@ -57,12 +57,33 @@ func TestImportRefusesUnsafeFiles(t *testing.T) {
 			if err := os.WriteFile(file, []byte(body), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if err := e.ImportProfile(file, "x", true); err == nil {
+			if err := e.ImportProfile("x", file, true); err == nil {
 				t.Fatal("accepted")
 			}
 			if _, err := os.Stat(filepath.Join(e.Paths.Config, "profiles")); !os.IsNotExist(err) {
 				t.Fatal("wrote to the configuration folder")
 			}
 		})
+	}
+}
+
+func TestExportImportFolder(t *testing.T) {
+	e, out := fileEngine(t, "")
+	if err := e.writeProfile("vm", Bundle{Heron: 1, Apps: []string{"cask zed"}}); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := e.ExportProfile("vm", dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "vm.json")); err != nil {
+		t.Fatal("folder export didn't write vm.json:", out.String())
+	}
+	other, _ := fileEngine(t, "")
+	if err := other.ImportProfile("vm", dir, false); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := other.readProfile("vm"); err != nil || len(b.Apps) != 1 {
+		t.Fatal(b, err)
 	}
 }

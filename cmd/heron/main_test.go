@@ -23,6 +23,7 @@ func TestParseBrewfile(t *testing.T) {
 }
 
 func TestPlainHeronPrintsCommands(t *testing.T) {
+	stubBrew(t, "/opt/homebrew/bin/brew", false)
 	t.Setenv("HERON_CONFIG_DIR", t.TempDir())
 	t.Setenv("HERON_STATE_DIR", t.TempDir())
 	cmd, err := root()

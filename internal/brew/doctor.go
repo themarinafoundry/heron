@@ -139,10 +139,7 @@ func Ensure(r Runner, state string) (Doctor, error) {
 		if !Confirm("Install Homebrew now?") {
 			return d, fmt.Errorf("Homebrew is required")
 		}
-		if e := r.Interactive("/bin/bash", "-c", `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`); e != nil {
-			return d, e
-		}
-		p, e := Find()
+		p, e := Install(r)
 		if e != nil {
 			return d, e
 		}
@@ -157,4 +154,17 @@ func Ensure(r Runner, state string) (Doctor, error) {
 		}
 	}
 	return d, nil
+}
+
+// Install runs Homebrew's official installer (https://brew.sh), which asks for this Mac's
+// password and installs the Command Line Tools if needed, and returns the new brew's path.
+func Install(r Runner) (string, error) {
+	if e := r.Interactive("/bin/bash", "-c", `/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"`); e != nil {
+		return "", fmt.Errorf("Homebrew's installer failed: %w", e)
+	}
+	p, e := Find()
+	if e != nil {
+		return "", fmt.Errorf("Homebrew's installer finished, but brew isn't in /opt/homebrew or /usr/local")
+	}
+	return p, nil
 }

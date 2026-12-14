@@ -22,7 +22,7 @@ brew trust --tap themarinafoundry/tap
 brew install heron
 ```
 
-Needs macOS and [Homebrew](https://brew.sh). Sharing through GitHub also needs Git and, for GitHub over HTTPS, the [GitHub CLI](https://cli.github.com): the first `heron push` or `heron pull` offers to install them and sign you in, asking before each step.
+Needs macOS and [Homebrew](https://brew.sh); if a Mac doesn't have Homebrew, heron offers to install it the first time you run it. Sharing through GitHub also needs Git and, for GitHub over HTTPS, the [GitHub CLI](https://cli.github.com): the first `heron push` or `heron pull` offers to install them and sign you in, asking before each step.
 
 ## Four commands
 
@@ -72,8 +72,8 @@ heron backs up every settings file before changing it, to `~/.local/state/heron/
 ### Without Git: copy one file
 
 ```sh
-heron export default ~/Desktop/heron.json      # on the Mac you already use
-heron import ~/Desktop/heron.json default      # on the new Mac: saves it as profile default
+heron export default ~/Desktop      # on the Mac you already use: writes ~/Desktop/default.json
+heron import default ~/Desktop      # on the new Mac: saves it as profile default
 heron land default
 ```
 
@@ -133,8 +133,8 @@ Other apps are installed and uninstalled, without settings. To add settings for 
 | `heron land <profile> [--all \| --pick] [--dry-run]` | Install, uninstall and restore settings to match a profile |
 | `heron push` | Send the profile files to GitHub |
 | `heron pull` | Get profile changes from GitHub |
-| `heron export <profile> <file>` | Write a profile to one JSON file |
-| `heron import <file> <profile>` | Save a file from `export` as a profile |
+| `heron export <profile> <file>` | Write a profile to one JSON file; a folder gets `<profile>.json` |
+| `heron import <profile> <file>` | Save a file from `export` as a profile; a folder means its `<profile>.json` |
 | `heron profile create <name> [--from <profile>]` | Make a profile |
 | `heron profile delete <name>` | Delete a profile (not `default`) |
 

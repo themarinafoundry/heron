@@ -336,8 +336,21 @@ func (e *Engine) DeleteProfile(name string) error {
 	return e.SaveLocal("delete profile " + name)
 }
 
-// ExportProfile writes a profile's file as an export ("-" for standard output).
+// inFolder turns a folder into the file <folder>/<profile>.json, so export and import can
+// be given just a place: heron export default ~/Desktop.
+func inFolder(path, name string) string {
+	if st, err := os.Stat(path); err == nil && st.IsDir() {
+		return filepath.Join(path, name+".json")
+	}
+	return path
+}
+
+// ExportProfile writes a profile's file as an export ("-" for standard output). dest may be
+// a folder, which gets <profile>.json.
 func (e *Engine) ExportProfile(name, dest string) error {
+	if dest != "-" {
+		dest = inFolder(dest, name)
+	}
 	b, err := e.readProfile(name)
 	if err != nil {
 		return err
@@ -358,11 +371,13 @@ func (e *Engine) ExportProfile(name, dest string) error {
 	return nil
 }
 
-// ImportProfile saves a heron file as a profile. It installs nothing; heron land does.
-func (e *Engine) ImportProfile(src, name string, yes bool) error {
+// ImportProfile saves a heron file as profile name. It installs nothing; heron land does.
+// src may be a folder holding <profile>.json.
+func (e *Engine) ImportProfile(name, src string, yes bool) error {
 	if err := validProfile(name); err != nil {
 		return err
 	}
+	src = inFolder(src, name)
 	data, err := os.ReadFile(src)
 	if err != nil {
 		return err
