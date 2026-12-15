@@ -1,0 +1,1233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>heron: your Mac, wherever you land</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:'Redaction';font-style:normal;font-weight:400;font-display:swap;src:url(/_blob/f9dad5e2bbdc2796f8cc7cdb130a772b) format('woff2')}
+body{margin:0;background:#E6EBDF}
+a{color:#22383A}a:hover{color:#22383A}
+.hp{font-family:'Recursive',ui-sans-serif,system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;font-variation-settings:'MONO' 0,'CASL' 0;color:#22383A;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.hp{overflow-x:hidden;overflow-x:clip}
+.hp *{box-sizing:border-box}
+.hp button{font-family:inherit;cursor:pointer}
+.ttl{font-family:'Redaction','Iowan Old Style','Times New Roman',Georgia,serif;font-weight:400;font-synthesis:none}
+.mono{font-family:'Recursive',ui-monospace,'SF Mono',SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-variation-settings:'MONO' 1,'CASL' 0}
+.ic{font-family:'Recursive',ui-monospace,'SF Mono',SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-variation-settings:'MONO' 1,'CASL' 0;font-size:.86em;background:rgba(34,56,58,.08);padding:.12em .4em;border-radius:6px;white-space:nowrap}
+.hp a:focus-visible,.hp button:focus-visible{outline:3px solid currentColor;outline-offset:3px;border-radius:10px}
+.navlink{text-decoration:none}
+.menuitem{text-decoration:none}
+.menuitem:hover{background:rgba(34,56,58,.07)}
+.navbtn:hover{text-decoration:none !important}
+.navpill{border-radius:999px;transition:background .15s ease}
+.navpill:hover,.navpill[aria-expanded="true"]{background:rgba(34,56,58,.08)}
+.txtlink{text-decoration-thickness:2px;text-underline-offset:4px}
+.btn{text-decoration:none}
+.btn-ink:hover{background:#2F4B4E !important}
+.btn-line:hover{background:rgba(34,56,58,.07) !important}
+.copybtn:hover{background:rgba(230,235,223,.1) !important}
+.verb:not(.on):hover{background:rgba(34,56,58,.05) !important}
+.tab:not(.on):hover{background:rgba(34,56,58,.07) !important}
+.track{transition:transform .8s cubic-bezier(.65,0,.35,1)}
+
+/* the replay: every line's timing lives in CSS, so nothing re-renders while it plays */
+.tl{animation-name:tlIn;animation-duration:.01s;animation-fill-mode:both;overflow:hidden}
+.tl.rm{animation-name:tlIn,tlOut;animation-duration:.01s,.01s;animation-fill-mode:both,forwards}
+@keyframes tlIn{from{opacity:0;max-height:0}to{opacity:1;max-height:8em}}
+@keyframes tlOut{to{opacity:0;max-height:0}}
+.ty{display:inline-block;vertical-align:top;overflow:hidden;white-space:pre;animation-name:tyW;animation-fill-mode:both}
+@keyframes tyW{from{width:0}}
+.curw{animation-name:cwIn,cwOut;animation-duration:.01s,.01s;animation-fill-mode:both,forwards}
+@keyframes cwIn{from{opacity:0}to{opacity:1}}
+@keyframes cwOut{to{opacity:0}}
+.cur{display:inline-block;width:.6em;height:1.2em;vertical-align:-.25em;background:#E5A53D;margin-left:1px;animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* the sketched heron: perches on things, flies between them as you scroll */
+.hr{opacity:0;color:#22383A}
+.grass{transform-origin:50% 100%;animation:sway 3.6s ease-in-out infinite alternate}
+.grass.g2{animation-duration:4.4s;animation-delay:-1.3s}
+.grass.g3{animation-duration:3.1s;animation-delay:-2.2s}
+@keyframes sway{from{transform:skewX(-5deg)}to{transform:skewX(4deg)}}
+.tcur{display:inline-block;width:.5em;height:.06em;margin-left:.06em;vertical-align:-.04em;background:currentColor}
+.tcur{position:relative}
+.hheron{position:absolute;left:50%;bottom:100%;height:1.12em;width:auto;aspect-ratio:600/695;transform:translateX(-65.4%);overflow:visible;pointer-events:none}
+.hheron .crest{transform-box:fill-box;transform-origin:100% 35%;animation:crestWind 5.6s ease-in-out infinite}
+.hheron .plume{transform-box:fill-box;transform-origin:0% 100%;animation:plumeWind 7.2s ease-in-out infinite}
+@media (max-width:600px){.hheron{height:.9em}}
+@keyframes crestWind{0%,100%{transform:rotate(0)}18%{transform:rotate(-4deg)}30%{transform:rotate(-2.4deg)}44%{transform:rotate(-5deg)}62%{transform:rotate(.8deg)}80%{transform:rotate(-1.6deg)}}
+@keyframes plumeWind{0%,100%{transform:rotate(0)}25%{transform:rotate(-1.4deg)}40%{transform:rotate(-.6deg)}55%{transform:rotate(-1.8deg)}78%{transform:rotate(.4deg)}}
+
+@media (prefers-reduced-motion:reduce){
+.tl,.tl.rm,.ty,.curw,.grass,.hheron .crest,.hheron .plume{animation:none !important}
+.tl.rm,.curw{display:none !important}
+.track{transition:none !important}
+}
+</style>
+</helmet>
+<div class="hp" ref="{{ rootRef }}" style="position: relative; min-width: 0; background: #E6EBDF">
+
+<header style="position: sticky; top: 0; z-index: 4; background: #E6EBDF">
+<div style="max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 48px)">
+<nav aria-label="Main" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 32px; padding: 10px 0">
+<a href="#top" class="navlink" style="display: flex; align-items: center; gap: 12px; min-height: 48px; color: #22383A">
+<img src="/_blob/d928d7ec5507024d64892cec48c6e9fa" alt="" style="width: 40px; height: 40px; display: block">
+<span class="ttl" style="font-size: 32px; line-height: 1">heron</span>
+</a>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin-right: -14px; font-size: 16px; font-weight: 600">
+<a href="#how" class="navlink navpill" style="display: block; padding: 12px 14px; color: #22383A">How it works</a>
+<a href="#privacy" class="navlink navpill" style="display: block; padding: 12px 14px; color: #22383A">Privacy</a>
+<a href="#apps" class="navlink navpill" style="display: block; padding: 12px 14px; color: #22383A">Apps</a>
+<div ref="{{ codeRef }}" style="position: relative">
+<button type="button" class="navlink navbtn navpill" aria-expanded="{{ codeExpanded }}" aria-controls="code-menu" onClick="{{ toggleCode }}" style="display: flex; align-items: center; gap: 7px; padding: 12px 14px; border: 0; background: transparent; color: #22383A; font: inherit; font-weight: 600; cursor: pointer">Code<svg aria-hidden="true" viewBox="0 0 12 8" style="width: 11px; height: 8px; transform: rotate({{ codeChevron }}); transition: transform 0.2s ease"><path d="M1 1.5 L6 6.5 L11 1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+<sc-if value="{{ codeOpen }}" hint-placeholder-val="{{ false }}">
+<div id="code-menu" style="position: absolute; right: 0; top: calc(100% + 4px); min-width: 200px; padding: 6px; background: #E6EBDF; border: 2px solid #22383A; border-radius: 14px; box-shadow: 0 18px 40px -24px rgba(34, 56, 58, 0.55)">
+<a href="https://github.com/themarinafoundry/heron" class="menuitem" style="display: block; padding: 11px 14px; border-radius: 9px; color: #22383A; font-size: 16px; font-weight: 600">GitHub</a>
+<a href="https://github.com/themarinafoundry/heron/blob/main/CHANGELOG.md" class="menuitem" style="display: block; padding: 11px 14px; border-radius: 9px; color: #22383A; font-size: 16px; font-weight: 600">Changelog</a>
+</div>
+</sc-if>
+</div>
+</div>
+</nav>
+</div>
+</header>
+<section id="top" style="position: relative; color: #22383A; padding-bottom: clamp(56px, 6vw, 88px)">
+<div style="position: relative; z-index: 2; max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 48px); text-align: center">
+<h1 class="ttl" style="margin: clamp(48px, 7vw, 104px) 0 0; font-size: clamp(48px, 7.8vw, 112px); line-height: 0.98; letter-spacing: -0.025em; color: #22383A"><span style="display: block">Your Mac,</span><span style="display: block">wherever <span style="white-space: nowrap">you land<span class="tcur" aria-hidden="true"><svg class="hheron" viewBox="270 200 600 695" aria-hidden="true" focusable="false"><g transform="translate(1140 0) scale(-1 1)"><g fill="#294355"><path d="M470 690 L446 790 L450 892 L462 892 L458 790 L490 680Z"></path><path d="M510 680 L485 790 L493 892 L505 892 L498 790 L530 670Z"></path></g><path fill="#294355" d="M275 838 Q340 670 455 574 Q560 500 572 452 Q583 418 548 397 Q478 361 490 310 Q505 252 575 239 Q640 222 675 269 L764 302 L671 305 Q606 292 574 321 Q550 345 591 367 Q669 404 666 472 Q660 590 540 690 Q420 764 275 838Z"></path><path fill="#faf6ef" d="M295 807 Q365 660 470 585 Q573 512 580 455 Q588 416 550 392 Q495 359 504 319 Q515 276 568 265 Q621 251 650 280 L685 300 Q607 287 573 316 Q542 344 587 372 Q656 407 658 471 Q648 583 532 681 Q417 754 295 807Z"></path><path class="plume" fill="#8193a2" d="M294 805 Q340 635 458 522 Q535 449 574 513 Q481 489 407 580 Q346 658 294 805Z"></path><path fill="#8193a2" d="M278 826 Q343 658 459 570 Q527 518 555 545 Q584 608 495 683 Q393 737 278 826Z"></path><path fill="#294355" d="M280 850 Q330 765 407 720 Q500 673 551 610 Q505 711 415 760Z"></path><path class="crest" fill="#294355" d="M648 267 Q594 204 492 248 Q400 280 342 368 Q440 268 565 247 Q475 280 430 343 Q500 274 584 250 Q520 290 510 349 Q545 279 605 268Z"></path><path fill="#e9a43e" d="M650 283 L860 333 L680 310Z"></path><path fill="#294355" d="M650 280 L775 309 L650 292Z"></path><circle cx="634" cy="281" r="7" fill="#294355"></circle></g></svg></span></span></span></h1>
+<p style="margin: clamp(28px, 3vw, 40px) auto 0; max-width: 33em; font-size: 20px; line-height: 1.45; font-weight: 400; color: #22383A">heron installs your apps and puts their settings back on any Mac, a new laptop, a work machine, or a VM that's thirty seconds old.</p>
+<div style="display: flex; justify-content: center; margin-top: 32px">
+<div style="max-width: 100%; min-width: 0; text-align: left; background: #22383A; border-radius: 16px; padding: 18px 16px 18px 22px; display: flex; gap: 20px; align-items: flex-start; justify-content: space-between">
+<div class="mono" style="min-width: 0; overflow-x: auto; font-size: 14px; line-height: 1.85">
+<sc-for list="{{ install }}" as="l" hint-placeholder-count="3"><div style="white-space: pre"><span style="color: #E5A53D">$ </span><span style="color: #E2E8DA">{{ l.t }}</span></div></sc-for>
+</div>
+<button type="button" class="copybtn" onClick="{{ copyHero }}" style="flex: none; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1.5px solid rgba(230, 235, 223, 0.3); background: transparent; color: #E6EBDF; font-size: 16px; font-weight: 600">{{ heroCopyLabel }}</button>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 24px">
+<a href="#how" class="btn btn-ink" style="display: inline-flex; align-items: center; min-height: 50px; padding: 0 24px; border-radius: 999px; background: #22383A; color: #E6EBDF; font-size: 16px; font-weight: 600">Watch it work</a>
+<a href="https://github.com/themarinafoundry/heron" class="btn btn-line" style="display: inline-flex; align-items: center; min-height: 50px; padding: 0 24px; border-radius: 999px; border: 2px solid #22383A; color: #22383A; font-size: 16px; font-weight: 600">Read the code on GitHub</a>
+</div>
+</div>
+</section>
+
+<section id="how" style="position: relative; color: #22383A; padding: clamp(72px, 7vw, 104px) 0 clamp(40px, 4vw, 64px)">
+<div style="position: relative; z-index: 2; max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 48px)">
+<div style="max-width: 920px">
+<h2 class="ttl" style="margin: 0; font-size: clamp(38px, 4.4vw, 62px); line-height: 1.04; letter-spacing: -0.02em; color: #22383A">Four commands. That's the whole manual.</h2>
+<p style="margin: 20px 0 0; font-size: 20px; line-height: 1.5; color: rgba(34, 56, 58, 0.75)">Two on the Mac you have, two on the next one.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 40px 56px; margin-top: 56px; align-items: stretch">
+<div style="flex: 1 1 340px; min-width: 0; max-width: 460px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h3 style="margin: 0; padding-left: 18px; font-size: 16px; font-weight: 600; color: rgba(34, 56, 58, 0.7)">On the Mac you use</h3>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{ verbsA }}" as="v" hint-placeholder-count="2">
+<button type="button" class="verb {{ v.on }}" onClick="{{ v.pick }}" aria-pressed="{{ v.pressed }}" style="position: relative; overflow: hidden; display: flex; gap: 16px; align-items: flex-start; width: 100%; padding: 16px 18px 18px; border: 0; border-radius: 14px; text-align: left; background: {{ v.bg }}; color: {{ v.fg }}">
+<span style="flex: none; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; border: 1.5px solid {{ v.numBorder }}; background: {{ v.numBg }}; color: {{ v.numFg }}">{{ v.n }}</span>
+<span style="display: flex; flex-direction: column; gap: 5px; min-width: 0">
+<span class="mono" style="font-size: 16px; font-weight: 600; line-height: 1.5">{{ v.cmd }}</span>
+<span style="font-size: 16px; line-height: 1.45; color: {{ v.sub }}">{{ v.desc }}</span>
+</span>
+</button>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h3 style="margin: 0; padding-left: 18px; font-size: 16px; font-weight: 600; color: rgba(34, 56, 58, 0.7)">On the new Mac</h3>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{ verbsB }}" as="v" hint-placeholder-count="2">
+<button type="button" class="verb {{ v.on }}" onClick="{{ v.pick }}" aria-pressed="{{ v.pressed }}" style="position: relative; overflow: hidden; display: flex; gap: 16px; align-items: flex-start; width: 100%; padding: 16px 18px 18px; border: 0; border-radius: 14px; text-align: left; background: {{ v.bg }}; color: {{ v.fg }}">
+<span style="flex: none; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; border: 1.5px solid {{ v.numBorder }}; background: {{ v.numBg }}; color: {{ v.numFg }}">{{ v.n }}</span>
+<span style="display: flex; flex-direction: column; gap: 5px; min-width: 0">
+<span class="mono" style="font-size: 16px; font-weight: 600; line-height: 1.5">{{ v.cmd }}</span>
+<span style="font-size: 16px; line-height: 1.45; color: {{ v.sub }}">{{ v.desc }}</span>
+</span>
+</button>
+</sc-for>
+</div>
+</div>
+</div>
+<div style="flex: 2 1 560px; min-width: 0; display: flex; flex-direction: column">
+<div ref="{{ termRef }}" style="flex: 1 1 auto; display: flex; flex-direction: column; background: #182A2C; border: 1px solid rgba(230, 235, 223, 0.12); border-radius: 16px; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid rgba(230, 235, 223, 0.1)">
+<span style="width: 12px; height: 12px; border-radius: 50%; background: rgba(230, 235, 223, 0.22)"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: rgba(230, 235, 223, 0.22)"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: rgba(230, 235, 223, 0.22)"></span>
+<span style="flex: 1; margin-right: 52px; text-align: center; font-size: 14px; font-weight: 400; color: rgba(230, 235, 223, 0.7)">{{ termTitle }}</span>
+</div>
+<div class="mono" role="log" aria-live="off" style="flex: 1 1 auto; height: 0; min-height: 320px; overflow-y: auto; padding: 20px 22px 24px; font-size: 13px; line-height: 1.65; color: #E2E8DA">
+<sc-if value="{{ term.s0 }}" hint-placeholder-val="{{ true }}"><div><sc-for list="{{ sc0 }}" as="ln" hint-placeholder-count="6"><div class="{{ ln.cls }}" style="animation-delay: {{ ln.delay }}; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 3px; background: {{ ln.bg }}"><sc-for list="{{ ln.parts }}" as="p" hint-placeholder-count="2"><span style="color: {{ p.color }}; font-weight: {{ p.weight }}">{{ p.t }}</span></sc-for><sc-if value="{{ ln.hasTyped }}" hint-placeholder-val="{{ false }}"><span class="ty" style="width: {{ ln.w }}; animation-duration: {{ ln.d }}; animation-timing-function: {{ ln.steps }}; animation-delay: {{ ln.a }}">{{ ln.typed }}</span></sc-if><sc-if value="{{ ln.hasCur }}" hint-placeholder-val="{{ false }}"><span class="curw" style="animation-delay: {{ ln.cdelay }}"><span class="cur"></span></span></sc-if></div></sc-for></div></sc-if>
+<sc-if value="{{ term.s1 }}" hint-placeholder-val="{{ false }}"><div><sc-for list="{{ sc1 }}" as="ln" hint-placeholder-count="6"><div class="{{ ln.cls }}" style="animation-delay: {{ ln.delay }}; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 3px; background: {{ ln.bg }}"><sc-for list="{{ ln.parts }}" as="p" hint-placeholder-count="2"><span style="color: {{ p.color }}; font-weight: {{ p.weight }}">{{ p.t }}</span></sc-for><sc-if value="{{ ln.hasTyped }}" hint-placeholder-val="{{ false }}"><span class="ty" style="width: {{ ln.w }}; animation-duration: {{ ln.d }}; animation-timing-function: {{ ln.steps }}; animation-delay: {{ ln.a }}">{{ ln.typed }}</span></sc-if><sc-if value="{{ ln.hasCur }}" hint-placeholder-val="{{ false }}"><span class="curw" style="animation-delay: {{ ln.cdelay }}"><span class="cur"></span></span></sc-if></div></sc-for></div></sc-if>
+<sc-if value="{{ term.s2 }}" hint-placeholder-val="{{ false }}"><div><sc-for list="{{ sc2 }}" as="ln" hint-placeholder-count="6"><div class="{{ ln.cls }}" style="animation-delay: {{ ln.delay }}; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 3px; background: {{ ln.bg }}"><sc-for list="{{ ln.parts }}" as="p" hint-placeholder-count="2"><span style="color: {{ p.color }}; font-weight: {{ p.weight }}">{{ p.t }}</span></sc-for><sc-if value="{{ ln.hasTyped }}" hint-placeholder-val="{{ false }}"><span class="ty" style="width: {{ ln.w }}; animation-duration: {{ ln.d }}; animation-timing-function: {{ ln.steps }}; animation-delay: {{ ln.a }}">{{ ln.typed }}</span></sc-if><sc-if value="{{ ln.hasCur }}" hint-placeholder-val="{{ false }}"><span class="curw" style="animation-delay: {{ ln.cdelay }}"><span class="cur"></span></span></sc-if></div></sc-for></div></sc-if>
+<sc-if value="{{ term.s3 }}" hint-placeholder-val="{{ false }}"><div><sc-for list="{{ sc3 }}" as="ln" hint-placeholder-count="6"><div class="{{ ln.cls }}" style="animation-delay: {{ ln.delay }}; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 3px; background: {{ ln.bg }}"><sc-for list="{{ ln.parts }}" as="p" hint-placeholder-count="2"><span style="color: {{ p.color }}; font-weight: {{ p.weight }}">{{ p.t }}</span></sc-for><sc-if value="{{ ln.hasTyped }}" hint-placeholder-val="{{ false }}"><span class="ty" style="width: {{ ln.w }}; animation-duration: {{ ln.d }}; animation-timing-function: {{ ln.steps }}; animation-delay: {{ ln.a }}">{{ ln.typed }}</span></sc-if><sc-if value="{{ ln.hasCur }}" hint-placeholder-val="{{ false }}"><span class="curw" style="animation-delay: {{ ln.cdelay }}"><span class="cur"></span></span></sc-if></div></sc-for></div></sc-if>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+
+<section id="privacy" style="position: relative; color: #22383A; padding: clamp(72px, 7vw, 104px) 0 clamp(40px, 4vw, 64px)">
+<div style="position: relative; z-index: 2; max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 48px)">
+<div style="display: flex; flex-wrap: wrap; gap: 48px 64px; align-items: flex-start">
+<div style="flex: 1 1 480px; min-width: 0">
+<h2 class="ttl" style="margin: 0; max-width: 12em; font-size: clamp(38px, 4.4vw, 62px); line-height: 1.04; letter-spacing: -0.02em; color: #22383A">It packs your setup, not your secrets.</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); gap: 32px 40px; margin-top: 44px">
+<div>
+<h3 style="margin: 0; font-size: 20px; line-height: 1.25; font-weight: 600; color: #22383A">You say yes first</h3>
+<p style="margin: 8px 0 0; font-size: 18px; line-height: 1.55; color: rgba(34, 56, 58, 0.75)">Nothing changes on a Mac, or on GitHub, until you've seen the list and agreed to it.</p>
+</div>
+<div>
+<h3 style="margin: 0; font-size: 20px; line-height: 1.25; font-weight: 600; color: #22383A">Secrets stay home</h3>
+<p style="margin: 8px 0 0; font-size: 18px; line-height: 1.55; color: rgba(34, 56, 58, 0.75)">A built-in policy blocks keys, tokens and passwords. heron never reads <span class="ic">~/.ssh</span>, <span class="ic">~/.aws</span> or the keychain.</p>
+</div>
+<div>
+<h3 style="margin: 0; font-size: 20px; line-height: 1.25; font-weight: 600; color: #22383A">Every file is backed up</h3>
+<p style="margin: 8px 0 0; font-size: 18px; line-height: 1.55; color: rgba(34, 56, 58, 0.75)">Settings merge into the ones you have, and heron copies each file to <span class="ic">~/.local/state/heron/backups</span> before changing it.</p>
+</div>
+<div>
+<h3 style="margin: 0; font-size: 20px; line-height: 1.25; font-weight: 600; color: #22383A">GitHub, or just a file</h3>
+<p style="margin: 8px 0 0; font-size: 18px; line-height: 1.55; color: rgba(34, 56, 58, 0.75)">Keep profiles in a private GitHub repository you own, or skip Git: <span class="ic">heron export</span> writes one JSON file and <span class="ic">heron import</span> reads it on the next Mac. Both get the same secret checks.</p>
+</div>
+</div>
+</div>
+<div style="flex: 1 1 480px; min-width: 0">
+<div style="background: #182A2C; border: 1px solid rgba(230, 235, 223, 0.12); border-radius: 16px; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid rgba(230, 235, 223, 0.1)">
+<span style="width: 12px; height: 12px; border-radius: 50%; background: rgba(230, 235, 223, 0.22)"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: rgba(230, 235, 223, 0.22)"></span><span style="width: 12px; height: 12px; border-radius: 50%; background: rgba(230, 235, 223, 0.22)"></span>
+<span style="flex: 1; margin-right: 52px; text-align: center; font-size: 14px; font-weight: 400; color: rgba(230, 235, 223, 0.7)">zsh, your Mac</span>
+</div>
+<div class="mono" style="padding: 20px 22px 24px; font-size: 13px; line-height: 1.65">
+<sc-for list="{{ secretLines }}" as="ln" hint-placeholder-count="5"><div style="min-height: 1.65em; white-space: pre-wrap; overflow-wrap: anywhere"><sc-for list="{{ ln.parts }}" as="p" hint-placeholder-count="2"><span style="color: {{ p.color }}">{{ p.t }}</span></sc-for></div></sc-for>
+</div>
+</div>
+<p style="margin: 16px 0 0; max-width: 34em; font-size: 18px; line-height: 1.55; color: rgba(34, 56, 58, 0.75)">An API key in your <span class="ic">.zshrc</span> stops heron cold, with the line named and the value hidden. Move it to <span class="ic">~/.zshrc.local</span>, source that file, and scout again.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section id="apps" style="position: relative; color: #22383A; padding: clamp(72px, 7vw, 104px) 0 clamp(40px, 4vw, 64px)">
+<div style="position: relative; z-index: 2; max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 4vw, 48px)">
+<div style="max-width: 780px">
+<h2 class="ttl" style="margin: 0; font-size: clamp(38px, 4.4vw, 62px); line-height: 1.04; letter-spacing: -0.02em; color: #22383A">It knows where your settings live.</h2>
+<p style="margin: 22px 0 0; font-size: 20px; line-height: 1.55; color: #22383A">For these apps, the settings travel with the app. Everything else in a profile is installed and uninstalled for you: Homebrew formulae and casks, App Store apps, and VS Code, Go, Cargo, npm and uv packages.</p>
+</div>
+<div style="margin-top: 44px">
+<ul aria-label="Apps whose settings heron carries" style="list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 22px 36px">
+<li><span style="display: block; font-size: 18px; font-weight: 600; color: #22383A">Antidote</span><span style="display: block; margin-top: 3px; font-size: 16px; line-height: 1.45; color: rgba(34, 56, 58, 0.72)">Plugin list (<span class="ic">.zsh_plugins.txt</span>)</span></li>
+<li><span style="display: block; font-size: 18px; font-weight: 600; color: #22383A">Ghostty</span><span style="display: block; margin-top: 3px; font-size: 16px; line-height: 1.45; color: rgba(34, 56, 58, 0.72)">Config and themes</span></li>
+<li><span style="display: block; font-size: 18px; font-weight: 600; color: #22383A">iTerm2</span><span style="display: block; margin-top: 3px; font-size: 16px; line-height: 1.45; color: rgba(34, 56, 58, 0.72)">Preferences and Dynamic Profiles</span></li>
+<li><span style="display: block; font-size: 18px; font-weight: 600; color: #22383A">Orca</span><span style="display: block; margin-top: 3px; font-size: 16px; line-height: 1.45; color: rgba(34, 56, 58, 0.72)">Settings</span></li>
+<li><span style="display: block; font-size: 18px; font-weight: 600; color: #22383A">PyCharm</span><span style="display: block; margin-top: 3px; font-size: 16px; line-height: 1.45; color: rgba(34, 56, 58, 0.72)">Code styles, color schemes, keymaps, templates</span></li>
+<li><span style="display: block; font-size: 18px; font-weight: 600; color: #22383A">Rex</span><span style="display: block; margin-top: 3px; font-size: 16px; line-height: 1.45; color: rgba(34, 56, 58, 0.72)"><span class="ic">init.lua</span>, shortcuts and preferences</span></li>
+<li><span style="display: block; font-size: 18px; font-weight: 600; color: #22383A">T3 Code</span><span style="display: block; margin-top: 3px; font-size: 16px; line-height: 1.45; color: rgba(34, 56, 58, 0.72)">Settings, keybindings and themes</span></li>
+<li><span style="display: block; font-size: 18px; font-weight: 600; color: #22383A">Visual Studio Code</span><span style="display: block; margin-top: 3px; font-size: 16px; line-height: 1.45; color: rgba(34, 56, 58, 0.72)">Settings, keybindings, snippets, profiles and extensions</span></li>
+<li><span style="display: block; font-size: 18px; font-weight: 600; color: #22383A">Yaak</span><span style="display: block; margin-top: 3px; font-size: 16px; line-height: 1.45; color: rgba(34, 56, 58, 0.72)">App settings</span></li>
+<li><span style="display: block; font-size: 18px; font-weight: 600; color: #22383A">Zed</span><span style="display: block; margin-top: 3px; font-size: 16px; line-height: 1.45; color: rgba(34, 56, 58, 0.72)">Settings, keymap, tasks, themes and snippets</span></li>
+<li><span style="display: block; font-size: 18px; font-weight: 600; color: #22383A">Zsh</span><span style="display: block; margin-top: 3px; font-size: 16px; line-height: 1.45; color: rgba(34, 56, 58, 0.72)"><span class="ic">.zshrc</span> and Powerlevel10k's <span class="ic">.p10k.zsh</span></span></li>
+</ul>
+</div>
+<p style="margin: 36px 0 0; font-size: 18px; line-height: 1.55; color: rgba(34, 56, 58, 0.75)">Missing an app? <a href="https://github.com/themarinafoundry/heron/blob/main/CONTRIBUTING.md" class="txtlink" style="color: #22383A; font-weight: 600">Write a recipe and open a pull request</a>.</p>
+</div>
+</section>
+
+<footer style="position: relative; color: #22383A; overflow: hidden">
+<div style="position: relative; z-index: 2; max-width: 1240px; margin: 0 auto; padding: clamp(32px, 4vw, 56px) clamp(20px, 4vw, 48px) 28px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 48px; padding-top: 32px; border-top: 1px solid rgba(34, 56, 58, 0.16)">
+<div style="flex: 1 1 420px; min-width: 0; padding-bottom: 8px"><h3 class="ttl" style="margin: 0; font-size: 28px; line-height: 1.1; color: #22383A">With thanks to Homebrew</h3>
+<p style="margin: 12px 0 0; max-width: 34em; font-size: 16px; line-height: 1.55; color: rgba(34, 56, 58, 0.75)">heron stands on <a href="https://brew.sh" class="txtlink" style="font-weight: 600">Homebrew</a>. It hands every install and uninstall to Homebrew and <span class="ic">brew bundle</span>, and trusts taps the Homebrew way, with <span class="ic">brew trust</span>. heron only adds what Homebrew leaves to you. That means your settings, and keeping your Macs in step. Thank you to everyone who maintains Homebrew.</p>
+</div>
+<p style="margin: 0 0 0 auto; padding-bottom: 8px; font-size: 16px; line-height: 1.55; font-weight: 600; color: #22383A"><a href="https://github.com/themarinafoundry" class="navlink navpill" style="display: inline-block; padding: 10px 14px; margin: -10px -14px; color: #22383A">The Marina Foundry</a></p>
+</div>
+</div>
+</footer>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":3570}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { verb: 0, auto: true, copied: '', codeOpen: false, termOn: false };
+    this.codeRef = (el) => { this.codeEl = el; };
+    this.rootRef = (el) => { this.root = el; };
+    this.termRef = (el) => { this.termEl = el; };
+  }
+
+  componentDidMount() {
+    var reduced = false;
+    try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+    if (reduced) {
+      this.setState({ auto: false, termOn: true });
+    } else if (this.termEl && typeof IntersectionObserver === 'function') {
+      // the replay starts the first time most of its terminal is on screen
+      this.io = new IntersectionObserver((entries) => {
+        if (!entries.some(function (e) { return e.isIntersecting; }) || this.state.termOn) return;
+        this.io.disconnect();
+        this.setState({ termOn: true });
+        if (this.state.auto) this.queueVerb(0);
+      }, { threshold: 0.4 });
+      this.io.observe(this.termEl);
+    } else {
+      this.setState({ termOn: true });
+      this.queueVerb(0);
+    }
+    // the Code menu closes on a click elsewhere, or Escape
+    this.offMenu = (e) => {
+      if (!this.state.codeOpen) return;
+      if (e.type === 'keydown') {
+        if (e.key === 'Escape') this.setState({ codeOpen: false });
+        return;
+      }
+      if (this.codeEl && !this.codeEl.contains(e.target)) this.setState({ codeOpen: false });
+    };
+    document.addEventListener('pointerdown', this.offMenu);
+    document.addEventListener('keydown', this.offMenu);
+    this.setupHeron(reduced);
+  }
+
+  componentWillUnmount() {
+    clearTimeout(this.vt);
+    clearTimeout(this.copyTimer);
+    if (this.io) this.io.disconnect();
+    if (this.offMenu) {
+      document.removeEventListener('pointerdown', this.offMenu);
+      document.removeEventListener('keydown', this.offMenu);
+    }
+    if (this.onScroll) window.removeEventListener('scroll', this.onScroll, { capture: true });
+    if (this.later) window.removeEventListener('resize', this.later);
+    clearTimeout(this.mt);
+    this.dead = true;
+    if (this.ro) this.ro.disconnect();
+    if (this.raf) cancelAnimationFrame(this.raf);
+  }
+
+  // The replay plays in CSS; the only timer here moves to the next command when one finishes.
+  queueVerb(v) {
+    clearTimeout(this.vt);
+    this.vt = setTimeout(() => {
+      if (!this.state.auto) return;
+      var n = (v + 1) % 4;
+      this.setState({ verb: n });
+      this.queueVerb(n);
+    }, this.scenes()[v].total);
+  }
+
+  pick(i) {
+    clearTimeout(this.vt);
+    if (this.io) this.io.disconnect();
+    this.setState({ verb: i, auto: false, termOn: true });
+  }
+
+  copy(key, text) {
+    var done = () => {
+      this.setState({ copied: key });
+      clearTimeout(this.copyTimer);
+      this.copyTimer = setTimeout(() => this.setState({ copied: '' }), 1800);
+    };
+    try { navigator.clipboard.writeText(text).then(done, function () {}); } catch (e) {}
+  }
+
+  // ---- the sketched heron ---------------------------------------------------------------
+  // Herons drawn live, every frame, from a small 3D sketch model: body, neck, head, bill, legs and
+  // jointed wings are re-drawn from the bird's pose, so every movement is smooth. One flies in when
+  // the page opens, lands on the install card and pecks at it; another flies in when the foot of the
+  // page comes into view, lands in the grass and pecks there.
+  setupHeron(staticOnly) {
+    var self = this;
+    if (!this.root) return;
+    var ctx = null;
+    this.staticOnly = staticOnly;
+    this.birds = [];
+    var els = this.root.querySelectorAll('.hr[data-bird]');
+    for (var bi = 0; bi < els.length; bi++) {
+      var cv0 = els[bi].querySelector('canvas');
+      var c0 = cv0 && cv0.getContext ? cv0.getContext('2d') : null;
+      if (!c0) continue;
+      this.birds.push({
+        el: els[bi], cv: cv0, ctx: c0, key: els[bi].getAttribute('data-bird'), perch: null,
+        b: { mode: 'wait', x: 0, y: 0, vx: 0, vy: 0, t0: 0, fl: null, landT: 0, peckT: 0,
+             yaw: 164 * Math.PI / 180, yawV: 0, tilt: 0, tiltV: 0,
+             p: 1, pV: 0, k: 0, kV: 0, c: 0, cV: 0, l: 0, lV: 0, o: 0, oV: 0,
+             amp: 0, ampV: 0, mean: 30, meanV: 0, rate: 2, rateV: 0, phase: 0 }
+      });
+    }
+    if (!this.birds.length) return;
+    this.scroller = null;
+    this.W = 1200;
+    this.vh = 800;
+    this.off = 0;
+    this.lastT = 0;
+    this.out = {};
+
+    // ---- small helpers ----
+    var add = function (a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; };
+    var sub = function (a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; };
+    var mul = function (a, k) { return [a[0] * k, a[1] * k, a[2] * k]; };
+    var mix = function (a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
+    var lerp = function (a, b, t) { return a + (b - a) * t; };
+    var norm = function (a) { var L = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1; return [a[0] / L, a[1] / L, a[2] / L]; };
+    var cross = function (a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; };
+    var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+    var smooth = function (v) { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+    var D2R = Math.PI / 180;
+    // a critically damped spring: moves o[key] toward target without overshoot, smoothly
+    var spring = function (o, key, target, w, dt) {
+      var x = o[key], v = o[key + 'V'] || 0;
+      var f = 1 + 2 * dt * w, oo = w * w, dto = dt * oo, dtdto = dt * dto, det = f + dtdto;
+      o[key] = (f * x + dt * v + dtdto * target) / det;
+      o[key + 'V'] = (v + dto * (target - x)) / det;
+    };
+    // fixed small wobbles give the hand-drawn line without the drawing shimmering
+    var JT = [];
+    for (var ji = 0, js = 9; ji < 991; ji++) { js = (js * 16807) % 2147483647; JT.push(js / 2147483647 * 2 - 1); }
+    var jit = function (k) { return JT[((k % 991) + 991) % 991]; };
+    var CA = Math.cos(12 * D2R), SA = Math.sin(12 * D2R);
+    // the app icon's heron: navy line, blue-grey wings, a cream body, an amber bill
+    var HINK = '#294355', HWING = '#8193A2', HBODY = '#F8F6EF', HBILL = '#E9A43E';
+
+    // ---- drawing ----
+    var hull = function (pts) {
+      pts.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
+      var cr = function (o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); };
+      var lo = [], hi = [], i;
+      for (i = 0; i < pts.length; i++) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], pts[i]) <= 0) lo.pop(); lo.push(pts[i]); }
+      for (i = pts.length - 1; i >= 0; i--) { while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], pts[i]) <= 0) hi.pop(); hi.push(pts[i]); }
+      lo.pop(); hi.pop();
+      return lo.concat(hi);
+    };
+    var resample = function (poly, n) {
+      var P = poly.concat([poly[0]]), seg = [], L = 0, i;
+      for (i = 0; i < P.length - 1; i++) { var d = Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]); seg.push(d); L += d; }
+      var out = [], acc = 0, j = 0;
+      for (var k = 0; k < n; k++) {
+        var tgt = L * k / n;
+        while (j < seg.length - 1 && acc + seg[j] < tgt) { acc += seg[j]; j++; }
+        var t = seg[j] ? clamp((tgt - acc) / seg[j], 0, 1) : 0;
+        out.push([P[j][0] + (P[j + 1][0] - P[j][0]) * t, P[j][1] + (P[j + 1][1] - P[j][1]) * t]);
+      }
+      return out;
+    };
+    var curve = function (P, closed) {
+      var n = P.length;
+      if (n < 2) return;
+      ctx.moveTo(P[0][0], P[0][1]);
+      var last = closed ? n : n - 1;
+      for (var i = 0; i < last; i++) {
+        var p0 = P[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[closed ? (i + 2) % n : Math.min(n - 1, i + 2)];
+        ctx.bezierCurveTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6, p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
+      }
+      if (closed) ctx.closePath();
+    };
+    var wob = function (P, key, amt) { return P.map(function (p, i) { return [p[0] + jit(key + i * 2) * amt, p[1] + jit(key + i * 2 + 1) * amt]; }); };
+    var sketch = function (P, closed, w, fill, alpha, second) {
+      ctx.globalAlpha = alpha == null ? 1 : alpha;
+      if (fill) { ctx.beginPath(); curve(P, closed); ctx.fillStyle = fill; ctx.fill(); }
+      ctx.beginPath(); curve(P, closed); ctx.lineWidth = w; ctx.stroke();
+      if (second) {
+        ctx.globalAlpha = (alpha == null ? 1 : alpha) * 0.4;
+        ctx.beginPath(); curve(P.map(function (p) { return [p[0] + 0.7, p[1] - 0.8]; }), closed); ctx.lineWidth = 0.8; ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    };
+
+    // wing outline in wing space (c along the body, s along the span), as in the drawings
+    var LEAD = [[0, 0], [6, 30], [11, 62], [2, 92], [-14, 124]];
+    var TRAIL = [[-40, 0], [-45, 26], [-45, 52], [-41, 73], [-36, 87], [-31, 100], [-25, 112], [-19, 120], [-14, 124]];
+    var COVERT = [[-7, 3], [-10, 30], [-9, 58], [-5, 81]];
+    var PRIM = [[[-3, 74], [-36, 87]], [[-1, 81], [-31, 100]], [[0, 88], [-25, 112]], [[0, 96], [-19, 120]]];
+    var foldPt = function (p, f) {
+      var c = p[0], s = p[1], a, dc, ds;
+      if (s > 56) { a = 84 * D2R * f; dc = c - 11; ds = s - 62; c = 11 + dc * Math.cos(a) - ds * Math.sin(a); s = 62 + dc * Math.sin(a) + ds * Math.cos(a); }
+      if (s > 26) { a = 26 * D2R * f; dc = c - 6; ds = s - 30; c = 6 + dc * Math.cos(a) - ds * Math.sin(a); s = 30 + dc * Math.sin(a) + ds * Math.cos(a); }
+      return [c, s];
+    };
+
+    // Everything visible about the bird for one pose, as parts with a depth, drawn far to near.
+    this.drawBird = function (q) {
+      var cy = Math.cos(q.yaw), sy = Math.sin(q.yaw);
+      var cam = function (p) {
+        var xr = p[0] * cy - p[2] * sy, zr = p[0] * sy + p[2] * cy;
+        return [xr, -(p[1] * CA - zr * SA), zr * CA + p[1] * SA];
+      };
+      var parts = [];
+      var P = q.p, K = q.k, C = q.c, L = q.l;
+      // the body: level in flight, tipped up when standing, forward when pecking
+      var pitch = lerp(-3, 44 - 34 * K - 22 * C, P) * D2R;
+      var fwd = [Math.cos(pitch), Math.sin(pitch), 0], up = [-Math.sin(pitch), Math.cos(pitch), 0], side = [0, 0, 1];
+      var a = 33, bb = lerp(9.5, 10.5, P), cc = lerp(9.5, 11.5, P);
+      var Cf = [0, 64 + q.bob, 0];
+      var Cs = add([-4 + 6 * K, 64 - 16 * C - 6 * K + q.bob, 0], add(mul(up, 9), mul(fwd, 2)));
+      var Cb = mix(Cf, Cs, P);
+      var ell = function (center, ax, fr, extra, w, n, key, second, bias) {
+        var pts = [];
+        for (var i = 0; i < 9; i++) {
+          var u = Math.PI * i / 8;
+          for (var k = 0; k < 10; k++) {
+            var v = 2 * Math.PI * k / 10;
+            var pp = add(center, add(mul(fr[0], ax[0] * Math.cos(u)), add(mul(fr[1], ax[1] * Math.sin(u) * Math.cos(v)), mul(fr[2], ax[2] * Math.sin(u) * Math.sin(v)))));
+            var c2 = cam(pp);
+            pts.push([c2[0], c2[1]]);
+          }
+        }
+        (extra || []).forEach(function (e) { var c2 = cam(e); pts.push([c2[0], c2[1]]); });
+        var out = wob(resample(hull(pts), n), key, 0.35);
+        parts.push([cam(center)[2] + (bias || 0), function () { sketch(out, true, w, HBODY, 1, second); }]);
+      };
+      ell(Cb, [a, bb, cc], [fwd, up, side], [add(Cb, add(mul(fwd, -a - lerp(9, 8, P)), mul(up, lerp(1.5, -1, P))))], 1.5, 13, 11, true, 0);
+      // neck and head: drawn back into an S in flight, raised when standing, curled down to peck
+      var nbF = add(Cf, [a * 0.78, 9.5 * 0.45, 0]);
+      var hcF = add(nbF, [26, 15, 0]);
+      var ctlF = [nbF, add(nbF, [14, -6, 0]), add(nbF, [2, 17, 0]), add(hcF, [-6, -1, 0])];
+      var fs = [Math.cos(pitch), Math.sin(pitch), 0], us = [-Math.sin(pitch), Math.cos(pitch), 0];
+      var nbS = add(Cs, add(mul(fs, a * 0.8), mul(us, 12 * 0.35)));
+      var swing = Math.sin(Math.PI * K);
+      var hcS = add(mix(add(nbS, [13, 48, 0]), [64, 30, 0], K), [14 * swing, 6 * swing, 0]);
+      var ctlS = [nbS, mix(add(nbS, [24, 14, 0]), add(nbS, [13, -3, 0]), K), mix(add(nbS, [-20, 32, 0]), add(hcS, [-10, 14, 0]), K), mix(add(hcS, [-6, -4, 0]), add(hcS, [-4, 4, 0]), K)];
+      var ctl = ctlF.map(function (p, i) { return mix(p, ctlS[i], P); });
+      var hc = mix(hcF, hcS, P);
+      var r0 = lerp(4.8, 7.6, P), r1 = lerp(3.4, 4.6, P);
+      (function () {
+        var steps = 9, A2 = [], i;
+        for (i = 0; i <= steps; i++) {
+          var t = i / steps, u = 1 - t;
+          var pp = [0, 1, 2].map(function (d) { return u * u * u * ctl[0][d] + 3 * u * u * t * ctl[1][d] + 3 * u * t * t * ctl[2][d] + t * t * t * ctl[3][d]; });
+          A2.push(cam(pp));
+        }
+        var left = [], right = [];
+        for (i = 0; i < A2.length; i++) {
+          var pa = A2[Math.max(0, i - 1)], pb = A2[Math.min(A2.length - 1, i + 1)];
+          var tx = pb[0] - pa[0], ty = pb[1] - pa[1], Ln = Math.hypot(tx, ty) || 1, nx = -ty / Ln, ny = tx / Ln;
+          var r = lerp(r0, r1, i / steps);
+          left.push([A2[i][0] + nx * r, A2[i][1] + ny * r]);
+          right.push([A2[i][0] - nx * r, A2[i][1] - ny * r]);
+        }
+        left = wob(left, 101, 0.3); right = wob(right, 131, 0.3);
+        parts.push([A2[0][2] + 0.15, function () {
+          ctx.beginPath();
+          ctx.moveTo(left[0][0], left[0][1]);
+          left.forEach(function (p) { ctx.lineTo(p[0], p[1]); });
+          right.slice().reverse().forEach(function (p) { ctx.lineTo(p[0], p[1]); });
+          ctx.closePath(); ctx.fillStyle = HBODY; ctx.fill();
+          sketch(left, false, 1.5, null, 1, true);
+          sketch(right, false, 1.5, null, 1, false);
+        }]);
+      })();
+      // head, bill, eye, crest
+      var bd = norm(mix(mix([1, 0.04, 0], [1, 0.08, 0], P), [0.7, -1, 0], K * P));
+      var hup = norm([-bd[1], bd[0], 0]);
+      var hside = norm(cross(bd, hup));
+      ell(hc, [8.5, 6, 5.6], [bd, hup, hside], null, 1.4, 9, 151, false, 0.2);
+      (function () {
+        var base = add(hc, mul(bd, 5)), tip = add(hc, mul(bd, 38));
+        var pts = [cam(tip)];
+        for (var k = 0; k < 8; k++) {
+          var v = 2 * Math.PI * k / 8;
+          pts.push(cam(add(base, add(mul(hup, 2.3 * Math.cos(v)), mul(hside, 2.1 * Math.sin(v))))));
+        }
+        var hh = hull(pts.map(function (p) { return [p[0], p[1]]; }));
+        var cul = [cam(add(hc, add(mul(bd, 4), mul(hup, 2.2)))), cam(add(hc, add(mul(bd, 13), mul(hup, 1.7)))), cam(add(hc, add(mul(bd, 24), mul(hup, 0.8))))];
+        parts.push([Math.max(cam(tip)[2], cam(base)[2]) + 0.3, function () {
+          ctx.beginPath();
+          hh.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+          ctx.closePath(); ctx.fillStyle = HBILL; ctx.strokeStyle = HBILL; ctx.lineWidth = 0.8; ctx.fill(); ctx.stroke(); ctx.strokeStyle = HINK;
+          ctx.beginPath(); ctx.moveTo(cul[0][0], cul[0][1]); ctx.quadraticCurveTo(cul[1][0], cul[1][1], cul[2][0], cul[2][1]); ctx.lineWidth = 1.3; ctx.stroke();
+        }]);
+        var hcz = cam(hc)[2];
+        [1, -1].forEach(function (s) {
+          var e = cam(add(hc, add(mul(bd, 2.2), add(mul(hup, 1.6), mul(hside, 4 * s)))));
+          if (e[2] > hcz + 0.5) parts.push([e[2] + 0.4, function () { ctx.beginPath(); ctx.arc(e[0], e[1], 1.2, 0, 7); ctx.fillStyle = HINK; ctx.fill(); }]);
+        });
+        // the dark cap over the crown, running into two long plumes swept back from the nape
+        var capP = [[6.5, 0.6], [5, 3.4], [1.5, 5.3], [-2.5, 5.4], [-6.2, 3.6], [-7.6, 0.8], [-4, 1.6], [0.5, 2.2], [4, 1.6]].map(function (c) { return cam(add(hc, add(mul(bd, c[0]), mul(hup, c[1])))); });
+        var nape = add(hc, add(mul(bd, -5.5), mul(hup, 2.6)));
+        // A heron's nape plumes are stiff, springy quills, not loose hair. Each one moves as a whole: the
+        // tip is a mass on a stiff spring, so it lags a jolt of the head, flicks back once or twice and
+        // settles, and the quill bends smoothly between its fixed base and that tip (a cantilever's curve),
+        // never kinking or rippling along its length. Gravity barely bends it, a breeze barely stirs it,
+        // and the neck is solid: a quill that swings into it rests on its surface instead of crossing it.
+        var neckC = [];
+        for (var ni = 0; ni <= 14; ni++) {
+          var nt = ni / 14, nu = 1 - nt;
+          neckC.push([[0, 1, 2].map(function (d) { return nu * nu * nu * ctl[0][d] + 3 * nu * nu * nt * ctl[1][d] + 3 * nu * nt * nt * ctl[2][d] + nt * nt * nt * ctl[3][d]; }), lerp(r0, r1, nt) + 2.6]);
+        }
+        var offNeck = function (x, O) {
+          for (var c = 0; c < neckC.length; c++) {
+            var C = add(neckC[c][0], O), dv = sub(x, C), dl = Math.hypot(dv[0], dv[1], dv[2]), rr = neckC[c][1];
+            if (dl < rr) {
+              // push straight out from the neck's axis, in the side plane if it is dead centre
+              if (dl < 1e-3) { dv = mul(bd, -1); dl = 1; }
+              x = add(C, mul(dv, rr / dl));
+            }
+          }
+          return x;
+        };
+        var simPlume = function (R, idx) {
+          var st = q.pl, PN = R.length, i, j;
+          if (!st || !(q.dt > 0)) return R;
+          var O = st.O, base = add(R[0], O), tip = add(R[PN - 1], O), S = st[idx];
+          if (!S || Math.hypot(base[0] - S.b[0], base[1] - S.b[1], base[2] - S.b[2]) > 80) {
+            st[idx] = { x: tip.slice(), v: [0, 0, 0], b: base, tp: tip };
+            return R;
+          }
+          var n = Math.max(3, Math.ceil(q.dt / 0.006)), h = q.dt / n, ts = q.t || 0;
+          var air = q.fly ? [0, 40 * Math.sin(ts * 21 + idx * 2), 30 * Math.sin(ts * 27 + idx)] :
+            [10 * Math.sin(ts * 1.3 + idx * 2) + 5 * Math.sin(ts * 3.1), 4 * Math.sin(ts * 2.2 + idx), 6 * Math.sin(ts * 0.9 + idx)];
+          var tv = mul(sub(tip, S.tp), 1 / q.dt);
+          for (var s = 1; s <= n; s++) {
+                         var T = mix(S.tp, tip, s / n);
+             // a light, gusting breeze sways the resting quills a little; in flight the airflow already holds them
+             if (!q.fly) {
+               var tw = ts - q.dt + h * s, gu = 0.65 + 0.35 * Math.sin(tw * 0.41 + idx);
+               T = add(T, [gu * (2.6 * Math.sin(tw * 1.1 + idx * 1.7) + 0.9 * Math.sin(tw * 2.7 + idx)), gu * 1.1 * Math.sin(tw * 1.6 + idx * 0.8), gu * 2.2 * Math.sin(tw * 0.75 + idx * 2.3)]);
+             }
+            for (j = 0; j < 3; j++) {
+              var acc = 800 * (T[j] - S.x[j]) - 20 * (S.v[j] - tv[j]) - 0.5 * (S.v[j] - air[j]) - (j === 1 ? 40 : 0);
+              S.v[j] += h * acc;
+              S.x[j] += h * S.v[j];
+            }
+          }
+          var Lp = 0;
+          for (i = 1; i < PN; i++) Lp += Math.hypot(R[i][0] - R[i - 1][0], R[i][1] - R[i - 1][1], R[i][2] - R[i - 1][2]);
+          var dv = sub(S.x, tip), dl = Math.hypot(dv[0], dv[1], dv[2]), dmax = 0.3 * Lp;
+          if (dl > dmax) { dv = mul(dv, dmax / dl); S.x = add(tip, dv); S.v = mul(S.v, 0.5); }
+          S.tp = tip; S.b = base;
+          // bend the whole quill toward the lagging tip, then keep each segment its own length
+          var B = R.map(function (p, k) { var t = k / (PN - 1); return add(p, mul(dv, t * t * (3 - t) / 2)); });
+          var out = [R[0].slice()];
+          for (i = 1; i < PN; i++) {
+            var dd = sub(B[i], B[i - 1]), Ld = Math.hypot(dd[0], dd[1], dd[2]) || 1;
+            var rl = Math.hypot(R[i][0] - R[i - 1][0], R[i][1] - R[i - 1][1], R[i][2] - R[i - 1][2]);
+            out.push(offNeck(add(out[i - 1], mul(dd, rl / Ld)), [0, 0, 0]));
+          }
+          return out;
+        };
+        var crs = function (A, n) {
+          var out = [];
+          for (var k = 0; k <= n; k++) {
+            var f = k / n * (A.length - 1), i = Math.min(A.length - 2, Math.floor(f)), t = f - i, t2 = t * t, t3 = t2 * t;
+            var p0 = A[Math.max(0, i - 1)], p1 = A[i], p2 = A[i + 1], p3 = A[Math.min(A.length - 1, i + 2)];
+            out.push([0, 1].map(function (d) { return 0.5 * (2 * p1[d] + (-p0[d] + p2[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2 + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * t3); }));
+          }
+          return out;
+        };
+        var plume = function (len, lift, drop, w0, idx) {
+          var hang = 0.3 * K * P, pb = norm(mix(mul(bd, -1), [-1, -0.12, 0], hang)), pu = norm(mix(hup, [0, 1, 0], hang));
+          var wd = lerp(0.45, 1, P);
+          var A = nape, M = add(nape, add(mul(pb, len * 0.5), mul(pu, lift * wd))), B = add(nape, add(mul(pb, len), mul(pu, -drop * wd)));
+          var C2 = [], i;
+          var R = [], PN = 6;
+          for (i = 0; i < PN; i++) { var t = i / (PN - 1), u = 1 - t; R.push([0, 1, 2].map(function (d) { return u * u * A[d] + 2 * u * t * M[d] + t * t * B[d]; })); }
+          C2 = crs(simPlume(R, idx).map(cam), 12);
+          var Lf = [], Rt = [];
+          for (i = 0; i < C2.length; i++) {
+            var pa = C2[Math.max(0, i - 1)], pb = C2[Math.min(C2.length - 1, i + 1)];
+            var tx = pb[0] - pa[0], ty = pb[1] - pa[1], Ln = Math.hypot(tx, ty) || 1, w = w0 * (1 - i / 12) + 0.15;
+            Lf.push([C2[i][0] - ty / Ln * w, C2[i][1] + tx / Ln * w]); Rt.push([C2[i][0] + ty / Ln * w, C2[i][1] - tx / Ln * w]);
+          }
+          return Lf.concat(Rt.reverse());
+        };
+        var plumes = [plume(44, 6, 3, 2.1, 0), plume(33, 4.5, 4, 1.6, 1)];
+        parts.push([hcz + 0.25, function () {
+          ctx.fillStyle = HINK;
+          ctx.beginPath(); capP.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.closePath(); ctx.fill();
+          plumes.forEach(function (pl) { ctx.beginPath(); pl.forEach(function (p, i) { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); }); ctx.closePath(); ctx.fill(); });
+        }]);
+        if (P > 0.3) {
+          var nz = cam(nbS)[2];
+          parts.push([nz + 0.2, function () {
+            ctx.globalAlpha = 0.6 * smooth((P - 0.3) / 0.5);
+            for (var k = 0; k < 3; k++) {
+              var A = cam(add(nbS, [-1 + k * 1.5, -3, 2 - k * 2])), B = cam(add(nbS, [-4 + k * 1.2, -17 - k * 2, 2 - k * 2]));
+              ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.quadraticCurveTo(A[0] + 2, (A[1] + B[1]) / 2, B[0], B[1]); ctx.lineWidth = 0.7; ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+          }]);
+        }
+      })();
+      // legs: trailing in flight, swung down and forward to land, straight down when standing
+      [1, -1].forEach(function (s) {
+        var hipF = add(Cf, [-a * 0.45, -9.5 * 0.6, 3.2 * s]);
+        var ang = (178 + 124 * L) * D2R;
+        var kneeF = add(hipF, [Math.cos(ang) * 24, Math.sin(ang) * 24 - 4 * L, 0]);
+        var ang2 = (182 + 92 * L) * D2R;
+        var footF = add(kneeF, [Math.cos(ang2) * 34, Math.sin(ang2) * 34, 0]);
+        var hipS = add(Cs, add(mul(us, -12 * 0.7), [0, 0, 3.4 * s]));
+        var kneeS = [hipS[0] - 4 - 6 * C, 30 - 6 * C, 3.6 * s];
+        var footS = [hipS[0] + 2 + 2 * s, 0, 3.6 * s];
+        var hip = mix(hipF, hipS, P), knee = mix(kneeF, kneeS, P), foot = mix(footF, footS, P);
+        var td = norm(sub(footF, kneeF));
+        var toes = [-1, 0, 1].map(function (k) { return mix(add(footF, add(mul(td, 8), [0, 2.5 * k, 1.5 * k])), add(footS, [10, 0, 3 * k]), P); });
+        toes.push(mix(footF, add(footS, [-6, 0, 0]), P));
+        var pts = [cam(hip), cam(knee), cam(foot)];
+        var tz = toes.map(cam), fz = pts[2];
+        parts.push([pts[0][2] + (s < 0 ? -3 : -2.5), function () {
+          var P2 = wob(pts.map(function (p) { return [p[0], p[1]]; }), s < 0 ? 171 : 181, 0.2);
+          ctx.beginPath(); curve(P2, false); ctx.lineWidth = 1.7; ctx.stroke();
+          ctx.globalAlpha = 0.55; ctx.beginPath(); curve(P2.map(function (p) { return [p[0] + 1.6, p[1] + 0.4]; }), false); ctx.lineWidth = 0.8; ctx.stroke(); ctx.globalAlpha = 1;
+          ctx.lineWidth = 1.1;
+          tz.forEach(function (t) { ctx.beginPath(); ctx.moveTo(fz[0], fz[1]); ctx.lineTo(t[0], t[1]); ctx.stroke(); });
+        }]);
+      });
+      // wings: folded along the body at rest, open and jointed in the air
+      var shF = add(Cf, [a * 0.35, 9.5 * 0.55, 0]);
+      var shS = add(Cs, add(mul(fs, a * 0.45), mul(us, 12 * 0.6)));
+      var sh = mix(shF, shS, P);
+      if (q.o < 0.2) {
+        var fa = 1 - smooth(q.o / 0.2);
+        [1, -1].forEach(function (s) {
+          var z = cc * 1.04 * s;
+          // folded wings shiver ever so slightly in the breeze, the loose rear feathers most; still in reduced motion
+          var tq = q.t || 0, env = 0.55 + 0.45 * Math.sin(tq * 0.47 + s * 0.9);
+          var flW = q.pl && !q.fly ? env * (0.7 * Math.sin(tq * 9.1 + s * 1.3) + 0.3 * Math.sin(tq * 15.7 + s * 2.1)) : 0;
+          var loc = [[0.72, 0.42], [0.35, 0.62], [-0.3, 0.55], [-0.95, 0.3], [-1.32, 0.12], [-1.2, -0.05], [-0.6, -0.28], [0.1, -0.38], [0.6, -0.2]];
+          var pts = loc.map(function (uv) {
+            var u = uv[0], bul = Math.abs(u) <= 1 ? Math.sqrt(Math.max(0, 1 - u * u)) : 0.2;
+            var rear = Math.max(0, -u);
+            var c2 = cam(add(Cb, add(mul(fwd, u * a), add(mul(up, uv[1] * bb + flW * rear * 1.6), mul(side, z * (0.55 + 0.45 * bul) * (1 + 0.05 * flW * rear))))));
+            return [c2[0], c2[1]];
+          });
+          var d0 = cam(add(Cb, mul(side, z)))[2];
+          var lines = [[-0.2, 0.3, -1.1, 0.12], [0.1, 0, -0.9, -0.02]].map(function (l) {
+            return [cam(add(Cb, add(mul(fwd, l[0] * a), add(mul(up, l[1] * bb), mul(side, z))))), cam(add(Cb, add(mul(fwd, l[2] * a), add(mul(up, l[3] * bb + flW * Math.max(0, -l[2]) * 1.6), mul(side, z * 0.8)))))];
+          });
+          var w0 = wob(pts, s > 0 ? 201 : 251, 0.3);
+          parts.push([d0 + (s > 0 ? 0.5 : -0.5), function () {
+            sketch(w0, true, 1.2, HWING, fa, false);
+            ctx.globalAlpha = fa; ctx.beginPath(); curve(w0.slice(4, 9), false); ctx.lineWidth = 2.6; ctx.stroke();
+            ctx.globalAlpha = 0.5 * fa; ctx.lineWidth = 0.7;
+            lines.forEach(function (l) { ctx.beginPath(); ctx.moveTo(l[0][0], l[0][1]); ctx.lineTo(l[1][0], l[1][1]); ctx.stroke(); });
+            ctx.globalAlpha = 1;
+          }]);
+        });
+      }
+      if (q.o > 0.05) {
+        var wa = smooth((q.o - 0.05) / 0.15);
+        var th = lerp(-12, q.th, smooth(q.o)) * D2R, ff = Math.max(q.f, 1 - q.o);
+        [1, -1].forEach(function (s) {
+          var root = add(sh, [0, 0, 6 * s]);
+          var span = norm(add(mul(fwd, 0), add(mul(up, Math.sin(th)), mul(side, Math.cos(th) * s))));
+          var sc = s > 0 ? 1 : 0.96, fo = s > 0 ? ff : ff * 0.9;
+          var Pw = function (p) { var cs = foldPt(p, fo); var c2 = cam(add(root, add(mul(fwd, cs[0] * sc), mul(span, cs[1] * sc)))); return [c2[0], c2[1]]; };
+          var lead = wob(LEAD.map(Pw), s > 0 ? 301 : 331, 0.35), trail = wob(TRAIL.map(Pw), s > 0 ? 361 : 391, 0.35);
+          var cov = COVERT.map(Pw), prim = PRIM.map(function (pr) { return [Pw(pr[0]), Pw(pr[1])]; });
+          var alpha = (s > 0 ? 1 : 0.7) * wa;
+          parts.push([cam(root)[2], function () {
+            ctx.globalAlpha = alpha;
+            ctx.beginPath(); curve(lead, false);
+            for (var i = trail.length - 1; i >= 0; i--) ctx.lineTo(trail[i][0], trail[i][1]);
+            ctx.closePath(); ctx.fillStyle = HWING; ctx.fill();
+            ctx.beginPath(); curve(lead, false); ctx.lineWidth = 1.6; ctx.stroke();
+            ctx.beginPath(); curve(trail.slice(0, 4), false);
+            for (var j = 3; j < trail.length - 1; j++) {
+              var p1 = trail[j], p2 = trail[j + 1], mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2;
+              var nx = p2[1] - p1[1], ny = -(p2[0] - p1[0]), Ln = Math.hypot(nx, ny) || 1;
+              var cxl = lead[2][0], cyl = lead[2][1];
+              var sg = Math.pow(mx + nx / Ln - cxl, 2) + Math.pow(my + ny / Ln - cyl, 2) > Math.pow(mx - cxl, 2) + Math.pow(my - cyl, 2) ? 1 : -1;
+              ctx.quadraticCurveTo(mx + sg * nx / Ln * 1.3, my + sg * ny / Ln * 1.3, p2[0], p2[1]);
+            }
+            ctx.lineWidth = 1.1; ctx.stroke();
+            ctx.globalAlpha = alpha * 0.5; ctx.beginPath(); curve(cov, false); ctx.lineWidth = 0.8; ctx.stroke();
+            ctx.globalAlpha = alpha * 0.45; ctx.lineWidth = 0.7;
+            prim.forEach(function (pr) { ctx.beginPath(); ctx.moveTo(pr[0][0], pr[0][1]); ctx.lineTo(pr[1][0], pr[1][1]); ctx.stroke(); });
+            ctx.globalAlpha = 1;
+          }]);
+        });
+      }
+      parts.sort(function (x, y) { return x[0] - y[0]; });
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = HINK;
+      parts.forEach(function (pt) { pt[1](); });
+    };
+
+    // the drawing's size on screen, relative to its size in the model
+    this.artK = function () {
+      var vw = window.innerWidth || self.W;
+      return Math.max(150, Math.min(200, 0.139 * vw)) / 248;
+    };
+    // the canvas covers the drawing's reach around the feet: 260 wide, 210 above to 60 below, at up to 1.2x
+    this.sizeCanvas = function (bd) {
+      var cv = bd.cv;
+      var k = self.artK() * 1.2, dpr = Math.min(2, window.devicePixelRatio || 1);
+      var w = Math.round(260 * k), hgt = Math.round(270 * k);
+      if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(hgt * dpr); }
+      cv.style.width = w + 'px';
+      cv.style.height = hgt + 'px';
+      cv.style.left = Math.round(-130 * k) + 'px';
+      cv.style.top = Math.round(-210 * k) + 'px';
+      bd.cvK = k;
+      bd.dpr = dpr;
+    };
+
+    this.scrollEl = function () {
+      return self.scroller || document.scrollingElement || document.documentElement;
+    };
+    this.put = function (el, key, prop, val) {
+      if (!el || self.out[key] === val) return;
+      self.out[key] = val;
+      el.style[prop] = val;
+    };
+
+    // where each bird stands
+    this.measure = function () {
+      var root = self.root;
+      if (!root || self.dead) return;
+      var rr = root.getBoundingClientRect();
+      var sc = self.scroller, se = document.scrollingElement || document.documentElement;
+      var vh = window.innerHeight || 800;
+      if (!sc || sc === se || sc === document.documentElement || sc === document.body) {
+        self.off = rr.top + (window.pageYOffset || se.scrollTop || 0);
+      } else {
+        var sr = sc.getBoundingClientRect();
+        self.off = rr.top - sr.top + sc.scrollTop;
+        vh = sc.clientHeight;
+      }
+      self.vh = vh;
+      self.W = rr.width || window.innerWidth || 1200;
+      self.birds.forEach(function (bd) {
+        var n = root.querySelector('[data-perch="' + bd.key + '"]');
+        if (!n) return;
+        var r = n.getBoundingClientRect();
+        var frac = parseFloat(n.getAttribute('data-perch-x') || '0.5');
+        bd.perchEl = n;
+        var was = bd.perch;
+        bd.perch = {
+          x: r.left - rr.left + r.width * frac,
+          y: (n.getAttribute('data-perch-y') === 'bottom' ? r.bottom : r.top) - rr.top,
+          face: n.getAttribute('data-face') === 'right' ? 1 : -1,
+          scale: parseFloat(n.getAttribute('data-scale') || '1'),
+          peck: n.getAttribute('data-peck') !== 'off',
+          fly: n.getAttribute('data-fly') !== 'off'
+        };
+        // a bird perched in a title is sized to the type: full size beside 112px words, a little smaller still
+        // than the words as they shrink, so on a phone it stands clear of the line above
+        var tsz = parseFloat(n.getAttribute('data-size-with-text') || '0');
+        if (tsz) bd.perch.scale = Math.pow(Math.min(1, parseFloat(getComputedStyle(n).fontSize) / tsz), 1.2) * (200 / 248) / self.artK();
+        // the page moved under a bird in flight (fonts arriving, a resize): re-plan a flight that has not
+        // started, or bend the rest of one that has so it still ends on the perch
+        var fl = bd.b.mode === 'fly' && bd.b.fl;
+        if (was && fl) {
+          var dx = bd.perch.x - was.x, dy = bd.perch.y - was.y;
+          if (Math.abs(dx) + Math.abs(dy) > 1) {
+            if ((self.lastT || 0) < fl.t0) self.flyIn(bd, fl.t0);
+            else fl.pts.forEach(function (q) { var w = q.s / fl.L; w = w * w * (3 - 2 * w); q.x += dx * w; q.y += dy * w; });
+          }
+        }
+        self.sizeCanvas(bd);
+        if (bd.b.mode !== 'fly') { bd.b.x = bd.perch.x; bd.b.y = bd.perch.y; }
+        if (bd.b.mode === 'wait' && self.staticOnly) bd.b.mode = 'stand';
+        // a bird that does not fly in is already standing on its perch
+        if (bd.b.mode === 'wait' && !bd.perch.fly) { bd.b.mode = 'land'; bd.b.landT = -1e9; bd.b.peckT = self.lastT || 0; }
+        if (bd.b.mode !== 'fly') bd.b.yaw = (bd.perch.face > 0 ? 16 : 164) * D2R;
+      });
+      if (self.staticOnly) self.frame(0);
+    };
+    this.later = function () {
+      clearTimeout(self.mt);
+      self.mt = setTimeout(self.measure, 120);
+    };
+
+    // The way in. On the hero the perch is the cursor at the end of the title. Where there is open air
+    // beside the upper line it glides in past the cursor, circles back through the space beside the last
+    // line and lands facing the words. On a narrow screen it comes in low from the right edge, level with
+    // the last line, so it never crosses a word. The footer bird comes down from the right.
+    var bez = function (s, t) {
+      var u = 1 - t;
+      return [u * u * u * s[0][0] + 3 * u * u * t * s[1][0] + 3 * u * t * t * s[2][0] + t * t * t * s[3][0],
+              u * u * u * s[0][1] + 3 * u * u * t * s[1][1] + 3 * u * t * t * s[2][1] + t * t * t * s[3][1]];
+    };
+    this.flyIn = function (bd, now) {
+      var P = bd.perch, W = self.W, vh = self.vh, root = self.root;
+      var K = [[W + 260, P.y - 0.5 * vh], [W + 160, P.y - 0.42 * vh], [P.x - 0.25 * W, P.y - 0.32 * vh], [P.x + 0.06 * W, P.y - 0.12 * vh], [P.x, P.y], [P.x - 40, P.y + 6]];
+      var segs = [];
+      var h1 = bd.key === 'hero' && root.querySelector('h1');
+      if (h1) {
+        // One unbroken swoop onto the cursor: from above the top right corner, steep at first, then
+        // flattening into the landing, always moving left. If the curve would brush the words of an
+        // upper line, its tail is drawn out further right and flatter until it clears them.
+        var lines = [];
+        if (document.createRange) {
+          var rg = document.createRange(), rr = root.getBoundingClientRect(), boxes = [];
+          var tw = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT), tn;
+          while ((tn = tw.nextNode())) {
+            if (!/\S/.test(tn.nodeValue)) continue;
+            rg.selectNodeContents(tn);
+            Array.prototype.push.apply(boxes, Array.prototype.slice.call(rg.getClientRects()));
+          }
+          boxes.forEach(function (r) {
+            if (r.width < 2) return;
+            var t = r.top - rr.top, b = r.bottom - rr.top, m = (t + b) / 2, last = lines[lines.length - 1];
+            if (last && Math.abs(m - (last.t + last.b) / 2) < 0.3 * (b - t)) { last.r = Math.max(last.r, r.right - rr.left); }
+            else lines.push({ t: t, b: b, r: r.right - rr.left });
+          });
+        }
+        var upper = lines.slice(0, -1), lh = lines.length ? lines[lines.length - 1].b - lines[lines.length - 1].t : 100;
+        var clear = function (sg) {
+          for (var q = 0; q <= 40; q++) {
+            var p = bez(sg, q / 40), x0 = p[0] - 0.45 * lh, y0 = p[1] - 0.75 * lh;
+            for (var u = 0; u < upper.length; u++) {
+              var L0 = upper[u];
+              if (x0 < L0.r + 8 && p[1] > L0.t + 0.2 * lh && y0 < L0.b - 0.25 * lh) return false;
+            }
+          }
+          return true;
+        };
+        var P0 = [W + 80, Math.min(-120, P.y - 0.6 * vh)], k2 = 0.4, sg = null;
+        for (var tries = 0; tries < 8; tries++) {
+          var dx = P0[0] - P.x, dy = P.y - P0[1];
+          sg = [P0, [P0[0] - 0.3 * dx, P0[1] + 0.45 * dy], [P.x + k2 * dx, P.y - Math.max(0.04, 0.12 - 0.02 * tries) * dy], [P.x, P.y]];
+          if (clear(sg)) break;
+          k2 += 0.2;
+        }
+        segs.push(sg);
+      } else {
+        for (var i = 1; i < K.length - 2; i++) {
+          var p0 = K[i - 1], p1 = K[i], p2 = K[i + 1], p3 = K[i + 2];
+          segs.push([p1, [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6], p2]);
+        }
+      }
+      var pts = [], acc = 0, prev = null;
+      segs.forEach(function (sgm, si) {
+        for (var k = si ? 1 : 0; k <= 60; k++) {
+          var p = bez(sgm, k / 60);
+          if (prev) acc += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
+          pts.push({ x: p[0], y: p[1], s: acc });
+          prev = p;
+        }
+      });
+      bd.b.fl = { pts: pts, L: acc, T: clamp(acc / 560, 2.4, 3.6), t0: now };
+      bd.b.mode = 'fly';
+      bd.b.yaw = 164 * D2R;
+      bd.b.p = 0; bd.b.o = 1; bd.b.amp = 44; bd.b.mean = 6; bd.b.rate = 2.1;
+    };
+    var along = function (fl, s) {
+      var P = fl.pts, lo = 0, hi = P.length - 1;
+      if (s <= 0) return P[0];
+      if (s >= fl.L) return P[hi];
+      while (hi - lo > 1) { var m = (lo + hi) >> 1; if (P[m].s < s) lo = m; else hi = m; }
+      var a = P[lo], c = P[hi], t = (s - a.s) / ((c.s - a.s) || 1);
+      return { x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t };
+    };
+    // pecking: down, a half lift, down again, up, then a rest; some bouts are followed by a look up
+    var peckAt = function (t) {
+      var tc = t % 3.2;
+      return tc < 0.4 ? smooth(tc / 0.4) : tc < 0.55 ? 1 : tc < 0.7 ? 1 - 0.35 * smooth((tc - 0.55) / 0.15) :
+        tc < 0.85 ? 0.65 + 0.35 * smooth((tc - 0.7) / 0.15) : tc < 1 ? 1 : tc < 1.5 ? 1 - smooth((tc - 1) / 0.5) : 0;
+    };
+
+    this.frame = function (now) {
+      if (!self.staticOnly && !self.dead) self.raf = requestAnimationFrame(self.frame);
+      now = now || 0;
+      var dt = self.lastT ? Math.min(0.05, Math.max(0.001, (now - self.lastT) / 1000)) : 1 / 60;
+      self.lastT = now;
+      var S = self.staticOnly ? (self.scrollEl().scrollTop || 0) : (self.scrollEl().scrollTop || 0);
+      var top = S - self.off, bot = top + self.vh;
+      self.birds.forEach(function (bd, bi) {
+        var P = bd.perch, b = bd.b;
+        if (!P) return;
+        var inView = P.y > top - 40 && P.y - 160 < bot;
+        if (b.mode === 'wait' && inView) self.flyIn(bd, now + 450);
+        var tgt = { p: 1, c: 0, l: 0, o: 0, k: 0, amp: 0, mean: 30, rate: 2 };
+        var px = b.x, py = b.y, tilt = 0;
+        if (b.mode === 'fly') {
+          var f = b.fl, tau = clamp((now - f.t0) / 1000 / f.T, 0, 1);
+          // already flying when it comes into view; slows to a stop on the card
+          var m0 = f.L * 0.9;
+          var s = f.L * (3 * tau * tau - 2 * tau * tau * tau) + m0 * (tau * tau * tau - 2 * tau * tau + tau);
+          var pos = along(f, clamp(s, 0, f.L));
+          b.x = pos.x; b.y = pos.y;
+          // a heron rears up as it brakes: body tipping up and neck rising through the flare, so it
+          // touches down already upright instead of arriving level and standing up afterwards
+          tgt.p = smooth((tau - 0.6) / 0.32);
+          tgt.o = 1;
+          tgt.l = smooth((tau - 0.6) / 0.28);
+          if (tau < 0.38) { tgt.amp = 46; tgt.mean = 6; tgt.rate = 2.2; }
+          else if (tau < 0.66) { tgt.amp = 12; tgt.mean = 14; tgt.rate = 1.3; }
+          else { tgt.amp = 18; tgt.mean = 48; tgt.rate = 3.4; }
+          if (tau >= 1) { b.mode = 'land'; b.landT = now; b.x = P.x; b.y = P.y; }
+        } else {
+          b.x = P.x; b.y = P.y;
+          if (b.mode === 'land') {
+            tgt.o = now - b.landT < 280 ? 1 : 0;
+            tgt.amp = 0; tgt.mean = 36;
+            if (now - b.landT > 1100 && P.peck) { b.mode = 'peck'; b.peckT = now; }
+          }
+          if (b.mode === 'peck' && !self.staticOnly) tgt.k = peckAt((now - b.peckT) / 1000 + bi * 1.3);
+        }
+        if (dt > 0 && b.mode === 'fly') {
+          b.vx += ((b.x - px) / dt - b.vx) * Math.min(1, dt * 12);
+          b.vy += ((b.y - py) / dt - b.vy) * Math.min(1, dt * 12);
+          var dir = Math.cos(b.yaw) >= 0 ? 1 : -1;
+          tilt = clamp(Math.atan2(b.vy, Math.abs(b.vx) + 40) * 0.5, -0.32, 0.32) * dir * (1 - clamp(b.p, 0, 1));
+        }
+        var yawT = b.mode === 'fly' ? (b.vx > 40 ? 16 : b.vx < -40 ? 164 : b.yaw / D2R) : (P.face > 0 ? 16 : 164);
+        if (self.staticOnly) {
+          b.p = 1; b.o = 0; b.k = 0; b.l = 0; b.c = 0; b.yaw = yawT * D2R;
+        } else {
+          spring(b, 'p', tgt.p, 11, dt);
+          spring(b, 'c', tgt.c, 16, dt);
+          spring(b, 'l', tgt.l, 8, dt);
+          spring(b, 'o', tgt.o, 9, dt);
+          spring(b, 'k', tgt.k, 14, dt);
+          spring(b, 'amp', tgt.amp, 6, dt);
+          spring(b, 'mean', tgt.mean, 6, dt);
+          spring(b, 'rate', tgt.rate, 5, dt);
+          spring(b, 'yaw', yawT * D2R, 6, dt);
+          spring(b, 'tilt', tilt, 5, dt);
+          b.phase += 2 * Math.PI * b.rate * dt;
+          // the head plumes are simulated in drawBird; here, track how far the bird has moved through the air
+          
+          
+          
+          [bd].forEach(function (bd) {
+            var kk = self.artK() * (P.scale || 1), cyw = Math.cos(b.yaw), syw = Math.sin(b.yaw), dxs = b.x - px, dys = b.y - py;
+            bd.pl = bd.pl || { O: [0, 0, 0] };
+            bd.pl.O = add(bd.pl.O, [dxs * cyw / kk, -dys / kk, -dxs * syw / kk]);
+            
+          });
+        }
+        var amp = Math.max(0, b.amp);
+        var th = b.mean + amp * Math.cos(b.phase);
+        var fold = Math.pow(Math.max(0, -Math.sin(b.phase)), 1.3) * 0.72 * Math.min(1, amp / 50);
+        var bob = b.mode === 'fly' || self.staticOnly ? 0 : 0.5 * Math.sin(now / 1000 * 1.8 + bi);
+        var sc = P.scale;
+        self.put(bd.el, 't' + bi, 'transform', 'translate(' + b.x.toFixed(1) + 'px,' + b.y.toFixed(1) + 'px)');
+        self.put(bd.el, 'o' + bi, 'opacity', b.mode === 'wait' ? '0' : '1');
+        ctx = bd.ctx;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        var near = b.y > top - 300 && b.y < bot + 300;
+        if (bd.drawn || near) ctx.clearRect(0, 0, bd.cv.width, bd.cv.height);
+        bd.drawn = false;
+        if (!near || b.mode === 'wait') return;
+        var dpr = bd.dpr || 1, k = self.artK() * sc, o0 = bd.cvK * dpr;
+        ctx.setTransform(dpr * k, 0, 0, dpr * k, 130 * o0, 210 * o0);
+        ctx.translate(0, -64);
+        ctx.rotate(b.tilt);
+        ctx.translate(0, 64);
+        self.drawBird({ yaw: b.yaw, p: clamp(b.p, 0, 1), k: clamp(b.k, 0, 1), c: clamp(b.c, 0, 1), l: clamp(b.l, 0, 1), o: clamp(b.o, 0, 1), th: th, f: fold, bob: bob, pl: self.staticOnly ? null : bd.pl, dt: dt, t: now / 1000, fly: b.mode === 'fly' });
+        bd.drawn = true;
+      });
+    };
+
+    this.onScroll = function (e) {
+      var t = e && e.target;
+      var se = document.scrollingElement || document.documentElement;
+      var el = (!t || t === document || t === window || t === document.documentElement || t === document.body) ? se : t;
+      if (!el || !el.scrollHeight || el.scrollHeight - el.clientHeight < 200) return;
+      if (el !== se && !(el.contains && el.contains(self.root))) return;
+      if (self.scroller !== el) { self.scroller = el; self.measure(); }
+      if (self.staticOnly) self.frame(0);
+    };
+
+    window.addEventListener('scroll', this.onScroll, { passive: true, capture: true });
+    window.addEventListener('resize', this.later);
+    if (window.ResizeObserver) {
+      this.ro = new ResizeObserver(function () { self.later(); });
+      this.ro.observe(this.root);
+    }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { self.measure(); });
+    this.measure();
+    if (!staticOnly) this.raf = requestAnimationFrame(this.frame);
+    else this.frame(0);
+  }
+
+  // ---- the replay -----------------------------------------------------------------------
+  scenes() {
+    if (this._sc) return this._sc;
+    var pad = function (s) { return s + ' '.repeat(Math.max(0, 20 - s.length)); };
+    var B = [' │ ', 'd'];
+    var tui = function (at, parts, id) { return { at: at, tag: 'tui', parts: parts, id: id }; };
+    var scout = [
+      { at: 0, cmd: 'heron scout' },
+      tui(18, [['heron scout · this Mac compared with each profile · ● last landed', 'i', 1]]),
+      tui(18, [[pad('Profiles'), 'i', 1], B, ['> Apps · default', 'i', 1]]),
+      tui(18, [[pad('> ● default'), 'g', 1], B, ['  [x] cask ghostty +settings', 'g']]),
+      tui(18, [[pad('    vm'), 'i'], B, ['  [x] cask zed +settings', 'g'], [' · settings differ', 'y']]),
+      tui(18, [[pad(''), 'i'], B, ['  [x] brew redis +service', 'g']]),
+      tui(18, [[pad(''), 'i'], B, ['  [x] zsh (settings only)', 'g']]),
+      tui(18, [[pad(''), 'i'], B, ['> [ ] cask visual-studio-code', 'y', 1]], 'vs'),
+      tui(18, [[pad(''), 'i'], B, ['  [ ] cask figma', 'y']]),
+      tui(18, [['green = in profile', 'g'], [' · ', 'i'], ['yellow = not in profile', 'y'], [' · ', 'i'], ['red = not on this Mac', 'r']]),
+      tui(18, [[' ', 'i']], 'msg'),
+      tui(18, [['↑↓ Move  Tab Profiles/Apps  Space [+] add / [-] remove  q Quit', 'd']]),
+      { at: 42, set: 'vs', parts: [[pad(''), 'i'], B, ['> [+] cask visual-studio-code', 'y', 1]] },
+      { at: 62, set: 'msg', parts: [['Save 1 change(s) to the profile files? y Save · n Discard · Esc Back', 'i']] },
+      { at: 84, clear: 'tui' },
+      { at: 84, parts: [['Saved 1 change to the profile files. Share them with heron push; apply one to this Mac with heron land <profile>.', 'i']] },
+      { at: 92, parts: [['~ $ ', 'p']] }
+    ];
+    var push = [
+      { at: 0, cmd: 'heron push' },
+      { at: 16, parts: [['Pushing overwrites these profiles on GitHub:', 'i']] },
+      { at: 19, parts: [['Profile default', 'c']] },
+      { at: 21, parts: [['  + cask visual-studio-code +settings', 'g']] },
+      { at: 25, id: 'q', parts: [['Push and overwrite them on GitHub? y/N ', 'i']] },
+      { at: 40, set: 'q', parts: [['Push and overwrite them on GitHub? y/N ', 'i'], ['y', 'i']] },
+      { at: 48, parts: [['✓ Pushed 1 profile to GitHub.', 'g']] },
+      { at: 56, parts: [['~ $ ', 'p']] }
+    ];
+    var pull = [
+      { at: 0, cmd: 'heron pull' },
+      { at: 16, parts: [["This Mac isn't connected to GitHub yet. heron keeps your profiles in a private repository.", 'i']] },
+      { at: 18, parts: [['  c  create a new private repository (uses the GitHub CLI)', 'i']] },
+      { at: 19, parts: [['  o  connect a repository you already have, such as one another Mac made', 'i']] },
+      { at: 22, id: 'co', parts: [['Choose c or o: ', 'i']] },
+      { at: 36, set: 'co', parts: [['Choose c or o: ', 'i'], ['o', 'i']] },
+      { at: 40, typed: 'https://github.com/you/heron-config', parts: [['Repository URL: ', 'i']] },
+      { at: 84, parts: [['✓ Updated 2 profiles: default, vm.', 'g']] },
+      { at: 87, parts: [['Apps and settings on this Mac are unchanged. Apply a profile with: heron land default', 'i']] },
+      { at: 95, parts: [['~ $ ', 'p']] }
+    ];
+    var land = [
+      { at: 0, cmd: 'heron land default' },
+      { at: 24, parts: [['Comparing this Mac with profile default…', 'd']] },
+      tui(34, [['Land profile default on this Mac. Space toggles, Enter applies, q quits. Uninstalls start unticked.', 'i']]),
+      { at: 34, tag: 'tui', hl: 1, parts: [['> [x] + cask ghostty  install', 'i', 1]] },
+      tui(34, [['  [x] + cask zed  install', 'i']]),
+      tui(34, [['  [x] + cask visual-studio-code  install', 'i']]),
+      tui(34, [['  [x] + brew redis  install', 'i']]),
+      tui(34, [['  [x] ~ ghostty settings  restore · after installing', 'i']]),
+      tui(34, [['  [x] ~ zed settings  restore · after installing', 'i']]),
+      tui(34, [['  [x] ~ visual-studio-code settings  restore · after installing', 'i']]),
+      tui(34, [['  [x] ~ zsh settings  restore · ~/.zshrc, ~/.p10k.zsh', 'i']]),
+      tui(34, [['  [ ] - cask firefox  uninstall · not in the profile', 'i']]),
+      tui(34, [['↑↓ Move  Space Select  a All  Enter Confirm  ? Help  q Quit', 'd']]),
+      { at: 62, clear: 'tui' },
+      { at: 62, parts: [['Installing (4):', 'y'], [' ghostty, zed, visual-studio-code, redis', 'i']] },
+      { at: 68, parts: [['==> Installing Cask ghostty', 'd']] },
+      { at: 74, parts: [['==> Installing Cask zed', 'd']] },
+      { at: 80, parts: [['==> Installing Cask visual-studio-code', 'd']] },
+      { at: 88, parts: [['✓ Homebrew finished installing.', 'g']] },
+      { at: 93, parts: [['✓ ghostty settings restored: 14 settings, 1 file', 'g']] },
+      { at: 97, parts: [['✓ zed settings restored: 23 settings, 2 files', 'g']] },
+      { at: 101, parts: [['✓ visual-studio-code settings restored: 41 settings, 3 files', 'g']] },
+      { at: 105, parts: [['✓ zsh settings restored: 86 settings, 2 files', 'g']] },
+      { at: 112, parts: [['✓ Landed profile default.', 'g', 1]] },
+      { at: 120, parts: [['~ $ ', 'p']] }
+    ];
+    var self = this;
+    this._sc = [scout, push, pull, land].map(function (ev) { return self.compile(ev); });
+    return this._sc;
+  }
+
+  // Turn a scene's events into lines that know when they appear, when they go, and where
+  // the cursor sits, so CSS can play the whole thing.
+  compile(ev) {
+    var F = 55, HOLD = 4200;
+    var COL = { i: '#E2E8DA', d: '#8FA39E', g: '#9FD3AE', y: '#E5A53D', r: '#EE8E7B', c: '#A8CBD6', p: '#E5A53D' };
+    var lines = [];
+    var byId = {};
+    ev.forEach(function (e) {
+      var t = e.at * F;
+      if (e.clear) {
+        lines.forEach(function (l) { if (l.tag === e.clear && l.r == null) l.r = t; });
+        return;
+      }
+      if (e.set) {
+        var old = byId[e.set];
+        if (!old) return;
+        old.r = t;
+        var nl = { id: e.set, tag: old.tag, hl: old.hl, a: t, parts: e.parts };
+        lines.splice(lines.indexOf(old) + 1, 0, nl);
+        byId[e.set] = nl;
+        return;
+      }
+      var l = { id: e.id, tag: e.tag, hl: e.hl, a: t, parts: e.cmd ? [['~ $ ', 'p']] : (e.parts || []) };
+      if (e.cmd) l.typed = e.cmd;
+      if (e.typed) l.typed = e.typed;
+      lines.push(l);
+      if (e.id) byId[e.id] = l;
+    });
+    var end = 0;
+    lines.forEach(function (l) {
+      var te = l.a + (l.typed ? l.typed.length * F : 0);
+      if (te > end) end = te;
+      if (l.r != null && l.r > end) end = l.r;
+    });
+    var out = lines.map(function (l) {
+      var next = Infinity;
+      lines.forEach(function (o) { if (o !== l && o.a > l.a && o.a < next) next = o.a; });
+      var cb = Math.min(next, l.r != null ? l.r : Infinity);
+      var n = l.typed ? l.typed.length : 0;
+      return {
+        cls: l.r != null ? 'tl rm' : 'tl',
+        delay: l.r != null ? (l.a + 'ms, ' + l.r + 'ms') : (l.a + 'ms'),
+        bg: l.hl ? 'rgba(230, 235, 223, 0.1)' : 'transparent',
+        parts: l.parts.map(function (p) { return { t: p[0], color: COL[p[1]] || COL.i, weight: p[2] ? 600 : 400 }; }),
+        hasTyped: n > 0,
+        typed: l.typed || '',
+        w: n + 'ch',
+        d: (n * F) + 'ms',
+        steps: 'steps(' + Math.max(1, n) + ', end)',
+        a: l.a + 'ms',
+        hasCur: !l.tag && cb > l.a,
+        cdelay: l.a + 'ms, ' + (cb === Infinity ? 9999999 : cb) + 'ms'
+      };
+    });
+    return { total: end + HOLD, lines: out };
+  }
+
+  renderVals() {
+    var st = this.state;
+    var SC = this.scenes();
+    var V = [
+      { n: '1', cmd: 'heron scout', desc: 'Pick the apps that make this Mac yours. Their settings come along.' },
+      { n: '2', cmd: 'heron push', desc: 'Send your profiles to a private GitHub repository. You see what changes first.' },
+      { n: '3', cmd: 'heron pull', desc: 'Bring your profiles down to the new Mac. Nothing is installed yet.' },
+      { n: '4', cmd: 'heron land', desc: 'Install the apps and restore their settings. You tick each change.' }
+    ];
+    var verbs = V.map((v, i) => {
+      var on = i === st.verb;
+      return {
+        n: v.n, cmd: v.cmd, desc: v.desc,
+        on: on ? 'on' : '',
+        pressed: on,
+        pick: () => this.pick(i),
+        bg: on ? 'rgba(34, 56, 58, 0.07)' : 'transparent',
+        fg: '#22383A',
+        sub: 'rgba(34, 56, 58, 0.72)',
+        numBg: on ? '#E5A53D' : 'transparent',
+        numFg: '#22383A',
+        numBorder: on ? '#E5A53D' : 'rgba(34, 56, 58, 0.3)'
+      };
+    });
+
+    var installText = ['brew tap themarinafoundry/tap', 'brew trust --tap themarinafoundry/tap', 'brew install heron'];
+    var secretLines = [
+      [['~ $ ', '#E5A53D'], ['heron scout', '#E2E8DA']],
+      [['Error: ', '#EE8E7B'], ['not captured: these files hold secrets, and heron never syncs secrets:', '#E2E8DA']],
+      [['  ~/.zshrc line 14: export GITHUB_TOKEN=••••••••  (GitHub token)', '#E5A53D']],
+      [["Move those lines to a file heron doesn't sync, such as ~/.zshrc.local, and source it from the", '#E2E8DA']],
+      [['original file. Then capture again. Nothing was saved.', '#E2E8DA']]
+    ].map(function (l) { return { parts: l.map(function (p) { return { t: p[0], color: p[1] }; }) }; });
+
+    return {
+      rootRef: this.rootRef,
+      install: installText.map(function (t) { return { t: t }; }),
+      heroCopyLabel: st.copied === 'hero' ? 'Copied' : 'Copy',
+      copyHero: () => this.copy('hero', installText.join('\n')),
+      verbsA: verbs.slice(0, 2),
+      verbsB: verbs.slice(2, 4),
+      termTitle: st.verb < 2 ? 'zsh, your Mac' : 'zsh, the new Mac',
+      termRef: this.termRef,
+      term: { s0: st.termOn && st.verb === 0, s1: st.termOn && st.verb === 1, s2: st.termOn && st.verb === 2, s3: st.termOn && st.verb === 3 },
+      sc0: SC[0].lines, sc1: SC[1].lines, sc2: SC[2].lines, sc3: SC[3].lines,
+      secretLines: secretLines,
+      codeRef: this.codeRef,
+      codeOpen: st.codeOpen,
+      codeExpanded: st.codeOpen ? 'true' : 'false',
+      codeChevron: st.codeOpen ? '180deg' : '0deg',
+      toggleCode: () => this.setState({ codeOpen: !this.state.codeOpen })
+    };
+  }
+}
+
+</script>
+</body>
+</html>

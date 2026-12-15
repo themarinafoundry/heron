@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>heron: your Mac, wherever you land</title>
+<meta name="description" content="heron installs your apps and puts their settings back on any Mac: a new laptop, a work machine, or a VM that's thirty seconds old.">
+<meta name="theme-color" content="#E6EBDF">
+<link rel="icon" href="assets/heron.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="heron: your Mac, wherever you land">
+<meta property="og:description" content="Install your apps and put their settings back on any Mac. Four commands, and nothing changes until you say yes.">
+<meta property="og:image" content="assets/heron-512.png">
+<meta name="twitter:card" content="summary">
+<link rel="preload" href="fonts/redaction-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Recursive:slnt,wght,CASL,CRSV,MONO@-15..0,300..1000,0..1,0..1,0..1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a href="#top" class="brand">
+        <img src="assets/heron.svg" alt="" width="40" height="40">
+        <span class="ttl">heron</span>
+      </a>
+      <div class="nav-links">
+        <a href="#how" class="pill">How it works</a>
+        <a href="#privacy" class="pill">Privacy</a>
+        <a href="#apps" class="pill">Apps</a>
+        <div class="menu" data-menu>
+          <button type="button" class="pill menu-btn" aria-expanded="false" aria-controls="code-menu">Code<svg aria-hidden="true" viewBox="0 0 12 8"><path d="M1 1.5 L6 6.5 L11 1.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div id="code-menu" class="menu-list" hidden>
+            <a href="https://github.com/themarinafoundry/heron">GitHub</a>
+            <a href="https://github.com/themarinafoundry/heron/blob/main/CHANGELOG.md">Changelog</a>
+          </div>
+        </div>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section id="top" class="hero">
+  <div class="wrap">
+    <h1 class="ttl">
+      <span>Your Mac,</span>
+      <span>wherever <span class="nowrap">you land<span class="tcur" aria-hidden="true"><svg class="hheron" viewBox="270 200 600 695" aria-hidden="true" focusable="false"><g transform="translate(1140 0) scale(-1 1)"><g fill="#294355"><path d="M470 690 L446 790 L450 892 L462 892 L458 790 L490 680Z"/><path d="M510 680 L485 790 L493 892 L505 892 L498 790 L530 670Z"/></g><path fill="#294355" d="M275 838 Q340 670 455 574 Q560 500 572 452 Q583 418 548 397 Q478 361 490 310 Q505 252 575 239 Q640 222 675 269 L764 302 L671 305 Q606 292 574 321 Q550 345 591 367 Q669 404 666 472 Q660 590 540 690 Q420 764 275 838Z"/><path fill="#faf6ef" d="M295 807 Q365 660 470 585 Q573 512 580 455 Q588 416 550 392 Q495 359 504 319 Q515 276 568 265 Q621 251 650 280 L685 300 Q607 287 573 316 Q542 344 587 372 Q656 407 658 471 Q648 583 532 681 Q417 754 295 807Z"/><path class="plume" fill="#8193a2" d="M294 805 Q340 635 458 522 Q535 449 574 513 Q481 489 407 580 Q346 658 294 805Z"/><path fill="#8193a2" d="M278 826 Q343 658 459 570 Q527 518 555 545 Q584 608 495 683 Q393 737 278 826Z"/><path fill="#294355" d="M280 850 Q330 765 407 720 Q500 673 551 610 Q505 711 415 760Z"/><path class="crest" fill="#294355" d="M648 267 Q594 204 492 248 Q400 280 342 368 Q440 268 565 247 Q475 280 430 343 Q500 274 584 250 Q520 290 510 349 Q545 279 605 268Z"/><path fill="#e9a43e" d="M650 283 L860 333 L680 310Z"/><path fill="#294355" d="M650 280 L775 309 L650 292Z"/><circle cx="634" cy="281" r="7" fill="#294355"/></g></svg></span></span></span>
+    </h1>
+    <p class="lede">heron installs your apps and puts their settings back on any Mac, a new laptop, a work machine, or a VM that's thirty seconds old.</p>
+    <div class="install-row">
+      <div class="install">
+        <pre class="mono" id="install-cmds"><span class="pr">$ </span>brew tap themarinafoundry/tap
+<span class="pr">$ </span>brew trust --tap themarinafoundry/tap
+<span class="pr">$ </span>brew install heron</pre>
+        <button type="button" class="copy" data-copy="brew tap themarinafoundry/tap&#10;brew trust --tap themarinafoundry/tap&#10;brew install heron">Copy</button>
+      </div>
+    </div>
+    <p class="sr-only" aria-live="polite" id="copy-status"></p>
+    <div class="cta">
+      <a href="#how" class="btn btn-ink">Watch it work</a>
+      <a href="https://github.com/themarinafoundry/heron" class="btn btn-line">Read the code on GitHub</a>
+    </div>
+  </div>
+</section>
+
+<section id="how" class="section">
+  <div class="wrap">
+    <div class="intro">
+      <h2 class="ttl">Four commands. That's the whole manual.</h2>
+      <p class="sub">Two on the Mac you have, two on the next one.</p>
+    </div>
+    <div class="how">
+      <div class="verbs">
+        <div class="verb-group">
+          <h3>On the Mac you use</h3>
+          <div class="verb-list">
+            <button type="button" class="verb" data-verb="0" aria-pressed="true"><span class="num">1</span><span class="verb-text"><span class="mono verb-cmd">heron scout</span><span class="verb-desc">Pick the apps that make this Mac yours. Their settings come along.</span></span></button>
+            <button type="button" class="verb" data-verb="1" aria-pressed="false"><span class="num">2</span><span class="verb-text"><span class="mono verb-cmd">heron push</span><span class="verb-desc">Send your profiles to a private GitHub repository. You see what changes first.</span></span></button>
+          </div>
+        </div>
+        <div class="verb-group">
+          <h3>On the new Mac</h3>
+          <div class="verb-list">
+            <button type="button" class="verb" data-verb="2" aria-pressed="false"><span class="num">3</span><span class="verb-text"><span class="mono verb-cmd">heron pull</span><span class="verb-desc">Bring your profiles down to the new Mac. Nothing is installed yet.</span></span></button>
+            <button type="button" class="verb" data-verb="3" aria-pressed="false"><span class="num">4</span><span class="verb-text"><span class="mono verb-cmd">heron land</span><span class="verb-desc">Install the apps and restore their settings. You tick each change.</span></span></button>
+          </div>
+        </div>
+      </div>
+      <div class="term-col">
+        <div class="term term-fill" id="replay">
+          <div class="term-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="term-title" id="replay-title">zsh, your Mac</span></div>
+          <div class="mono term-body term-scroll" id="replay-body" role="log" aria-live="off" aria-label="A replay of the selected heron command"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="privacy" class="section">
+  <div class="wrap">
+    <div class="privacy">
+      <div class="privacy-text">
+        <h2 class="ttl">It packs your setup, not your secrets.</h2>
+        <div class="points">
+          <div>
+            <h3>You say yes first</h3>
+            <p>Nothing changes on a Mac, or on GitHub, until you've seen the list and agreed to it.</p>
+          </div>
+          <div>
+            <h3>Secrets stay home</h3>
+            <p>A built-in policy blocks keys, tokens and passwords. heron never reads <code class="ic">~/.ssh</code>, <code class="ic">~/.aws</code> or the keychain.</p>
+          </div>
+          <div>
+            <h3>Every file is backed up</h3>
+            <p>Settings merge into the ones you have, and heron copies each file to <code class="ic">~/.local/<wbr>state/<wbr>heron/<wbr>backups</code> before changing it.</p>
+          </div>
+          <div>
+            <h3>GitHub, or just a file</h3>
+            <p>Keep profiles in a private GitHub repository you own, or skip Git: <code class="ic">heron export</code> writes one JSON file and <code class="ic">heron import</code> reads it on the next Mac. Both get the same secret checks.</p>
+          </div>
+        </div>
+      </div>
+      <div class="privacy-demo">
+        <div class="term">
+          <div class="term-bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="term-title">zsh, your Mac</span></div>
+          <div class="mono term-body"><div class="ln"><span class="c-p">~ $ </span>heron scout</div><div class="ln"><span class="c-r">Error: </span>not captured: these files hold secrets, and heron never syncs secrets:</div><div class="ln c-y">  ~/.zshrc line 14: export GITHUB_TOKEN=••••••••  (GitHub token)</div><div class="ln">Move those lines to a file heron doesn't sync, such as ~/.zshrc.local, and source it from the original file. Then capture again. Nothing was saved.</div></div>
+        </div>
+        <p class="note">An API key in your <code class="ic">.zshrc</code> stops heron cold, with the line named and the value hidden. Move it to <code class="ic">~/.zshrc.local</code>, source that file, and scout again.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="apps" class="section">
+  <div class="wrap">
+    <div class="intro intro-narrow">
+      <h2 class="ttl">It knows where your settings live.</h2>
+      <p class="sub sub-ink">For these apps, the settings travel with the app. Everything else in a profile is installed and uninstalled for you: Homebrew formulae and casks, App Store apps, and VS Code, Go, Cargo, npm and uv packages.</p>
+    </div>
+    <ul class="apps" aria-label="Apps whose settings heron carries">
+      <li><strong>Antidote</strong><span>Plugin list (<code class="ic">.zsh_plugins.txt</code>)</span></li>
+      <li><strong>Ghostty</strong><span>Config and themes</span></li>
+      <li><strong>iTerm2</strong><span>Preferences and Dynamic Profiles</span></li>
+      <li><strong>Orca</strong><span>Settings</span></li>
+      <li><strong>PyCharm</strong><span>Code styles, color schemes, keymaps, templates</span></li>
+      <li><strong>Rex</strong><span><code class="ic">init.lua</code>, shortcuts and preferences</span></li>
+      <li><strong>T3 Code</strong><span>Settings, keybindings and themes</span></li>
+      <li><strong>Visual Studio Code</strong><span>Settings, keybindings, snippets, profiles and extensions</span></li>
+      <li><strong>Yaak</strong><span>App settings</span></li>
+      <li><strong>Zed</strong><span>Settings, keymap, tasks, themes and snippets</span></li>
+      <li><strong>Zsh</strong><span><code class="ic">.zshrc</code> and Powerlevel10k's <code class="ic">.p10k.zsh</code></span></li>
+    </ul>
+    <p class="missing">Missing an app? <a href="https://github.com/themarinafoundry/heron/blob/main/CONTRIBUTING.md" class="txtlink">Write a recipe and open a pull request</a>.</p>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-row">
+      <div class="thanks">
+        <h2 class="ttl">With thanks to Homebrew</h2>
+        <p>heron stands on <a href="https://brew.sh" class="txtlink">Homebrew</a>. It hands every install and uninstall to Homebrew and <code class="ic">brew bundle</code>, and trusts taps the Homebrew way, with <code class="ic">brew trust</code>. heron only adds what Homebrew leaves to you. That means your settings, and keeping your Macs in step. Thank you to everyone who maintains Homebrew.</p>
+      </div>
+      <p class="maker"><a href="https://github.com/themarinafoundry" class="pill">The Marina Foundry</a></p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
